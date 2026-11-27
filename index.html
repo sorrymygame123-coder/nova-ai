@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nova AI – Free AI for Roblox Studio and more</title>
+  <meta name="description" content="Nova AI is a free AI helper. Chat on the web, install it on your phone or tablet, and connect it to Roblox Studio with the computer app." />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#0f1117" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <style>
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #0f1117; color: #e8e8ee; line-height: 1.5;
+    }
+    a { color: #8b9aff; }
+    .wrap { max-width: 1000px; margin: 0 auto; padding: 0 16px; }
+
+    /* Top bar */
+    header { border-bottom: 1px solid #1f2330; }
+    .bar { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; color: #fff; text-decoration: none; }
+    .brand img { width: 32px; height: 32px; }
+    .brand span { color: #8b9aff; }
+    nav { display: flex; gap: 18px; align-items: center; }
+    nav a { color: #c8c9d4; text-decoration: none; font-size: 15px; }
+    nav a:hover { color: #fff; }
+    .btn {
+      display: inline-block; padding: 11px 20px; border-radius: 10px; border: none;
+      background: #6b7cff; color: #fff !important; font-weight: 600; font-size: 15px;
+      text-decoration: none; cursor: pointer; font-family: inherit;
+    }
+    .btn:hover { background: #7d8cff; }
+    .btn.ghost { background: transparent; border: 1px solid #4a5a99; }
+    .btn:disabled { opacity: 0.55; cursor: default; }
+
+    /* Hero */
+    .hero { text-align: center; padding: 72px 0 56px; position: relative; overflow: hidden; }
+    .hero::before {
+      content: ""; position: absolute; left: 50%; top: -120px; width: 620px; height: 620px;
+      transform: translateX(-50%); pointer-events: none;
+      background: radial-gradient(circle, rgba(107,124,255,0.28), rgba(107,124,255,0) 65%);
+    }
+    .hero img { width: 96px; height: 96px; position: relative; }
+    .hero h1 { font-size: clamp(34px, 6vw, 56px); margin: 14px 0 10px; line-height: 1.1; position: relative; }
+    .hero h1 span { color: #8b9aff; }
+    .hero p { font-size: 19px; color: #b3b5c4; max-width: 600px; margin: 0 auto 28px; position: relative; }
+    .hero .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; position: relative; }
+
+    section { padding: 56px 0; border-top: 1px solid #1f2330; }
+    h2 { font-size: 30px; margin: 0 0 8px; }
+    .lead { color: #9a9cab; margin: 0 0 28px; }
+
+    /* Download cards */
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .card {
+      background: #1a1d27; border: 1px solid #2a2e3b; border-radius: 16px; padding: 22px;
+      display: flex; flex-direction: column;
+    }
+    .card .icon { font-size: 34px; }
+    .card h3 { margin: 8px 0 6px; font-size: 20px; }
+    .card p { color: #b3b5c4; margin: 0 0 12px; font-size: 15px; }
+    .card ul { margin: 0 0 16px; padding-left: 20px; color: #b3b5c4; font-size: 14px; }
+    .card .push { margin-top: auto; }
+    .tag {
+      display: inline-block; font-size: 12px; padding: 3px 8px; border-radius: 999px;
+      background: #2b3350; color: #c9d0ff; margin-left: 6px; vertical-align: middle;
+    }
+    .tag.no { background: #3a2530; color: #ffc2d2; }
+    .hint { font-size: 13px; color: #9a9cab; margin-top: 10px; }
+
+    /* What's new */
+    .release { background: #1a1d27; border: 1px solid #2a2e3b; border-radius: 16px; padding: 22px; margin-bottom: 14px; }
+    .release h3 { margin: 0; font-size: 20px; }
+    .release .date { color: #9a9cab; font-size: 14px; margin: 2px 0 10px; }
+    .release ul { margin: 0; padding-left: 20px; }
+    .release li { margin: 4px 0; }
+
+    footer { border-top: 1px solid #1f2330; padding: 28px 0; color: #777a8a; font-size: 14px; text-align: center; }
+
+    @media (max-width: 600px) {
+      nav a.hide-sm { display: none; }
+      .hero { padding: 48px 0 40px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="index.html"><img src="icon.svg" alt="" /> Nova <span>AI</span></a>
+      <nav>
+        <a class="hide-sm" href="#download">Download</a>
+        <a class="hide-sm" href="#whats-new">What's new</a>
+        <a class="btn" href="app.html">Open Nova</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap hero">
+    <img src="icon.svg" alt="Nova AI logo" />
+    <h1>Meet <span>Nova AI</span></h1>
+    <p>A free AI helper that's great at Roblox Studio. Chat on the web, put it on your phone or tablet, and connect it to Roblox Studio with the computer app.</p>
+    <div class="actions">
+      <a class="btn" href="#download">Download Nova AI</a>
+      <a class="btn ghost" href="app.html">Use it on the web</a>
+    </div>
+  </div>
+
+  <!-- ===================== DOWNLOAD ===================== -->
+  <section id="download">
+    <div class="wrap">
+      <h2>Download Nova AI</h2>
+      <p class="lead">Free on every device. Your chats are saved to your account, so they show up everywhere you log in.</p>
+
+      <div class="cards">
+        <!-- Computer -->
+        <div class="card">
+          <div class="icon">💻</div>
+          <h3>Computer <span class="tag">Connects</span></h3>
+          <p>The full Nova AI for Windows and Mac.</p>
+          <ul>
+            <li>Connects to Roblox Studio</li>
+            <li>Connects to your computer</li>
+            <li>All your saved chats</li>
+          </ul>
+          <div class="push">
+            <!-- When the computer app is ready, put its download link here -->
+            <button class="btn" id="computerBtn" disabled>Coming soon</button>
+            <div class="hint">Until then, you can install the chat app below on your computer too.</div>
+          </div>
+        </div>
+
+        <!-- Phone & tablet -->
+        <div class="card">
+          <div class="icon">📱</div>
+          <h3>Phone &amp; Tablet <span class="tag no">Chat only</span></h3>
+          <p>Get Nova AI as an app on your home screen.</p>
+          <ul>
+            <li>Its own app icon</li>
+            <li>Opens full screen, like a normal app</li>
+            <li>Can't connect to other things</li>
+          </ul>
+          <div class="push">
+            <button class="btn" id="installBtn">Install Nova AI</button>
+            <div class="hint" id="installHint"></div>
+          </div>
+        </div>
+
+        <!-- Web -->
+        <div class="card">
+          <div class="icon">🌐</div>
+          <h3>Web <span class="tag no">Chat only</span></h3>
+          <p>No download needed. Just open it in your browser.</p>
+          <ul>
+            <li>Works in any browser</li>
+            <li>All your saved chats</li>
+            <li>Can't connect to other things</li>
+          </ul>
+          <div class="push">
+            <a class="btn ghost" href="app.html">Open Nova on the web</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== WHAT'S NEW ===================== -->
+  <section id="whats-new">
+    <div class="wrap">
+      <h2>What's new in Nova AI</h2>
+      <p class="lead">Every update, newest first.</p>
+      <div id="releases"></div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">Nova AI · Free for everyone</div>
+  </footer>
+
+  <script>
+    // =========================================================
+    //  WHAT'S NEW — to add an update, put a new block at the TOP
+    // =========================================================
+    const RELEASES = [
+      {
+        version: "1.0",
+        date: "November 2026",
+        title: "Nova AI is here! ✨",
+        changes: [
+          "Create an account and verify your email",
+          "Your chats are saved, so you can come back to them anytime",
+          "Nova gives real AI answers and is great at Roblox Studio",
+          "Messages come in batches that refill every 30 minutes",
+          "Install Nova AI on your phone, tablet or computer",
+        ],
+      },
+    ];
+
+    const box = document.getElementById("releases");
+    for (const r of RELEASES) {
+      const div = document.createElement("div");
+      div.className = "release";
+      const h3 = document.createElement("h3");
+      h3.textContent = "Version " + r.version + " – " + r.title;
+      const date = document.createElement("div");
+      date.className = "date";
+      date.textContent = r.date;
+      const ul = document.createElement("ul");
+      for (const c of r.changes) {
+        const li = document.createElement("li");
+        li.textContent = c;
+        ul.appendChild(li);
+      }
+      div.append(h3, date, ul);
+      box.appendChild(div);
+    }
+
+    // =========================================================
+    //  INSTALL BUTTON (phone, tablet, computer)
+    // =========================================================
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("sw.js");
+    }
+
+    const installBtn = document.getElementById("installBtn");
+    const installHint = document.getElementById("installHint");
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isInstalled = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    let installPrompt = null;
+
+    if (isInstalled) {
+      installBtn.textContent = "Installed ✓";
+      installBtn.disabled = true;
+    } else if (isIOS) {
+      installHint.innerHTML = "On iPhone/iPad: open this page in <b>Safari</b>, tap the <b>Share</b> button, then <b>Add to Home Screen</b>.";
+      installBtn.onclick = () => alert("Tap the Share button at the bottom of Safari, then choose \"Add to Home Screen\".");
+    } else {
+      installHint.textContent = "If the button doesn't work, open your browser menu (⋮) and choose \"Install app\" or \"Add to Home screen\".";
+      installBtn.onclick = async () => {
+        if (!installPrompt) {
+          alert("Open your browser menu (⋮) and choose \"Install app\" or \"Add to Home screen\".");
+          return;
+        }
+        installPrompt.prompt();
+        const choice = await installPrompt.userChoice;
+        if (choice.outcome === "accepted") {
+          installBtn.textContent = "Installed ✓";
+          installBtn.disabled = true;
+        }
+        installPrompt = null;
+      };
+    }
+
+    // The browser tells us when Nova can be installed
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      installPrompt = e;
+      installHint.textContent = "Tap the button to add Nova AI to your device.";
+    });
+  </script>
+</body>
+</html>
