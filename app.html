@@ -128,6 +128,47 @@
     .side-links a { color: #8b9aff; text-decoration: none; font-size: 13px; }
     .side-links a:hover { text-decoration: underline; }
 
+    /* ===== Code blocks in Nova's answers ===== */
+    .code-wrap { margin: 10px 0; border: 1px solid #2a2e3b; border-radius: 10px; overflow: hidden; white-space: normal; }
+    .code-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #151821; padding: 6px 10px; font-size: 12px; color: #9a9cab;
+    }
+    .code-head button {
+      border: 1px solid #2a2e3b; background: transparent; color: #c8c9d4;
+      border-radius: 6px; padding: 3px 8px; cursor: pointer; font-size: 12px;
+    }
+    .code-wrap pre {
+      margin: 0; padding: 12px; overflow-x: auto; background: #0b0d12;
+      font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 1.45; white-space: pre;
+    }
+    .run-row { padding: 8px 10px; background: #151821; border-top: 1px solid #2a2e3b; }
+    .run-btn {
+      border: none; border-radius: 8px; background: #6b7cff; color: #fff; font-weight: 600;
+      padding: 8px 14px; cursor: pointer; font-size: 13px;
+    }
+    .run-btn:disabled { opacity: 0.6; cursor: default; }
+    .run-result { margin-top: 8px; font-size: 13px; white-space: pre-wrap; color: #c8c9d4; }
+    .run-result.ok { color: #7bffb0; }
+    .run-result.err { color: #ff9b9b; }
+
+    /* ===== Roblox Studio panel (computer app only) ===== */
+    .studio { padding: 12px 14px; border-top: 1px solid #2a2e3b; font-size: 13px; }
+    .studio-title { font-weight: 600; color: #e8e8ee; margin-bottom: 4px; }
+    .studio-status { color: #9a9cab; margin-bottom: 8px; }
+    .studio-status.on { color: #7bffb0; }
+    .studio button {
+      width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #4a5a99;
+      background: #2b3350; color: #fff; cursor: pointer; font-size: 13px; margin-bottom: 6px;
+    }
+    .studio button.plain { background: transparent; border-color: #2a2e3b; color: #c8c9d4; }
+    .studio-code {
+      text-align: center; background: #0f1117; border: 1px dashed #4a5a99; border-radius: 8px;
+      padding: 8px; margin-bottom: 6px; color: #c8c9d4;
+    }
+    .studio-code b { display: block; font-size: 22px; letter-spacing: 3px; color: #fff; font-family: ui-monospace, Consolas, monospace; }
+    .studio a { color: #8b9aff; font-size: 12px; }
+
     /* ===== Web notice (must be accepted) ===== */
     #webNotice {
       position: fixed; inset: 0; z-index: 50; background: rgba(5, 6, 10, 0.78);
@@ -184,6 +225,17 @@
         <button class="new-chat" id="newChatBtn">+ New chat</button>
       </div>
       <div id="chatList"></div>
+
+      <!-- Roblox Studio connection (only shows in the computer app) -->
+      <div class="studio hidden" id="studioBox">
+        <div class="studio-title">🎮 Roblox Studio</div>
+        <div class="studio-status" id="studioStatus">Not connected</div>
+        <div class="studio-code hidden" id="studioCode"></div>
+        <button id="studioConnectBtn">Connect Roblox Studio</button>
+        <button class="plain hidden" id="studioDisconnectBtn">Disconnect</button>
+        <a href="NovaAI.lua" download="NovaAI.lua">Get the Studio plugin</a>
+      </div>
+
       <div class="side-bottom">
         <div class="side-links">
           <a href="index.html#whats-new">What's new</a>
@@ -326,6 +378,7 @@
       $("input").disabled = false;
       $("leftCount").textContent = "";
       $("webNotice").classList.add("hidden");
+      stopStudio();
       $("appView").classList.add("hidden");
       $("authView").classList.remove("hidden");
       $("password").value = "";
@@ -341,6 +394,7 @@
       $("appView").classList.remove("hidden");
       $("userEmail").textContent = user.email;
       showWebNotice(); // every time someone logs in (or opens Nova logged in) on the web
+      startStudio();   // computer app only
       await loadChats();
       startNewChat();
       loadUsage();
@@ -476,7 +530,8 @@
       if (empty) empty.remove();
       const b = document.createElement("div");
       b.className = "bubble " + role;
-      b.textContent = text;
+      if (role === "assistant") renderAnswer(b, text);
+      else b.textContent = text;
       $("messagesInner").appendChild(b);
       $("messages").scrollTop = $("messages").scrollHeight;
       return b;
@@ -487,9 +542,159 @@
       if (error) alert("Couldn't save message: " + error.message);
     }
 
+    // =========================================================
+    //  SHOWING NOVA'S ANSWERS (with code blocks)
+    // =========================================================
+    function renderAnswer(bubble, text) {
+      const fence = /```([\w+-]*)[^\n]*\n?([\s\S]*?)(```|$)/g;
+      let last = 0;
+      let match;
+      while ((match = fence.exec(text)) !== null) {
+        if (match.index > last) bubble.append(text.slice(last, match.index));
+        bubble.appendChild(makeCodeBlock(match[1].toLowerCase(), match[2].replace(/\n$/, "")));
+        last = fence.lastIndex;
+        if (match[0].length === 0) break;
+      }
+      if (last < text.length) bubble.append(text.slice(last));
+    }
+
+    function makeCodeBlock(lang, code) {
+      const wrap = document.createElement("div");
+      wrap.className = "code-wrap";
+
+      const head = document.createElement("div");
+      head.className = "code-head";
+      const label = document.createElement("span");
+      label.textContent = lang || "code";
+      const copy = document.createElement("button");
+      copy.textContent = "Copy";
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(code); copy.textContent = "Copied!"; }
+        catch (_) { copy.textContent = "Couldn't copy"; }
+        setTimeout(() => (copy.textContent = "Copy"), 1500);
+      };
+      head.append(label, copy);
+
+      const pre = document.createElement("pre");
+      pre.textContent = code;
+      wrap.append(head, pre);
+
+      // "Run in Roblox Studio" — only in the computer app
+      if (IS_DESKTOP_APP && ["lua", "luau", ""].includes(lang)) {
+        const row = document.createElement("div");
+        row.className = "run-row";
+        const btn = document.createElement("button");
+        btn.className = "run-btn";
+        btn.textContent = "▶ Run in Roblox Studio";
+        const result = document.createElement("div");
+        result.className = "run-result";
+        btn.onclick = () => runInStudio(code, btn, result);
+        row.append(btn, result);
+        wrap.appendChild(row);
+      }
+      return wrap;
+    }
+
+    // =========================================================
+    //  ROBLOX STUDIO CONNECTION (computer app only)
+    // =========================================================
+    let studioConnected = false;
+    let studioTimer = null;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    async function checkStudio() {
+      const { data } = await db.rpc("studio_status");
+      studioConnected = !!(data && data.connected);
+      const st = $("studioStatus");
+      if (studioConnected) {
+        st.textContent = "✅ Connected" + (data.place ? " to " + data.place : "");
+        st.className = "studio-status on";
+        $("studioCode").classList.add("hidden");
+        $("studioConnectBtn").classList.add("hidden");
+        $("studioDisconnectBtn").classList.remove("hidden");
+      } else {
+        st.textContent = "Not connected";
+        st.className = "studio-status";
+        $("studioConnectBtn").classList.remove("hidden");
+        $("studioDisconnectBtn").classList.add("hidden");
+      }
+    }
+
+    function startStudio() {
+      if (!IS_DESKTOP_APP) return;
+      $("studioBox").classList.remove("hidden");
+      checkStudio();
+      clearInterval(studioTimer);
+      studioTimer = setInterval(checkStudio, 5000);
+    }
+
+    function stopStudio() {
+      clearInterval(studioTimer);
+      studioConnected = false;
+      $("studioBox").classList.add("hidden");
+    }
+
+    $("studioConnectBtn").onclick = async () => {
+      const { data, error } = await db.rpc("studio_new_code");
+      if (error) { alert("Couldn't make a code: " + error.message); return; }
+      const box = $("studioCode");
+      box.innerHTML = "";
+      const big = document.createElement("b");
+      big.textContent = data;
+      box.append("Type this code in the Nova AI plugin in Roblox Studio:", big, "Works for 10 minutes.");
+      box.classList.remove("hidden");
+    };
+
+    $("studioDisconnectBtn").onclick = async () => {
+      if (!confirm("Disconnect Roblox Studio from Nova AI?")) return;
+      await db.rpc("studio_disconnect");
+      checkStudio();
+    };
+
+    async function runInStudio(code, btn, result) {
+      if (!studioConnected) {
+        result.className = "run-result err";
+        result.textContent = "Roblox Studio isn't connected. Use \"Connect Roblox Studio\" in the sidebar first.";
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Sending to Studio...";
+      result.className = "run-result";
+      result.textContent = "";
+
+      const { data, error } = await db.from("studio_commands").insert({ code }).select("id").single();
+      if (error) {
+        btn.disabled = false;
+        btn.textContent = "▶ Run in Roblox Studio";
+        result.className = "run-result err";
+        result.textContent = "Couldn't send: " + error.message;
+        return;
+      }
+
+      // Wait for Studio to run it (up to 60 seconds)
+      for (let i = 0; i < 60; i++) {
+        await sleep(1000);
+        const { data: row } = await db.from("studio_commands").select("status, output").eq("id", data.id).single();
+        if (!row) continue;
+        if (row.status === "running") btn.textContent = "Running in Studio...";
+        if (row.status === "done" || row.status === "error") {
+          btn.disabled = false;
+          btn.textContent = "▶ Run again";
+          result.className = "run-result " + (row.status === "done" ? "ok" : "err");
+          result.textContent = (row.status === "done" ? "✅ Done in Studio! (Ctrl+Z in Studio undoes it)\n" : "❌ Studio had a problem:\n") + (row.output || "");
+          return;
+        }
+      }
+      btn.disabled = false;
+      btn.textContent = "▶ Run in Roblox Studio";
+      result.className = "run-result err";
+      result.textContent = "Studio didn't answer. Is Roblox Studio open with the Nova AI plugin connected?";
+    }
+
     // ---- Nova's brain: asks the "nova-chat" function on Supabase ----
     async function askNova(messages) {
-      const { data, error } = await db.functions.invoke("nova-chat", { body: { messages } });
+      const studio = IS_DESKTOP_APP && studioConnected;
+      const { data, error } = await db.functions.invoke("nova-chat", { body: { messages, studio } });
       if (!error) return { ok: true, ...data };
 
       // Read the error details the function sent back
