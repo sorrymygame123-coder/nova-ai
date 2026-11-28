@@ -123,6 +123,11 @@
       padding: 0 18px; font-weight: 600; cursor: pointer;
     }
     .send:disabled { opacity: 0.6; cursor: wait; }
+    .web-btn {
+      flex-shrink: 0; width: 48px; border-radius: 10px; border: 1px solid #2a2e3b;
+      background: #0f1117; font-size: 20px; cursor: pointer; filter: grayscale(1); opacity: 0.6;
+    }
+    .web-btn.on { border-color: #6b7cff; background: #2b3350; filter: none; opacity: 1; }
 
     .side-links { display: flex; gap: 12px; margin-bottom: 10px; }
     .side-links a { color: #8b9aff; text-decoration: none; font-size: 13px; }
@@ -320,6 +325,7 @@
       <div class="composer">
         <div class="limit-note hidden" id="limitNote"></div>
         <form id="sendForm">
+          <button type="button" class="web-btn" id="webBtn" title="Search the web for this message" aria-pressed="false">🌐</button>
           <textarea id="input" placeholder="Message Nova AI..." required></textarea>
           <button class="send" id="sendBtn" type="submit">Send</button>
         </form>
@@ -1147,10 +1153,20 @@
     };
 
     // ---- Nova's brain: asks the "nova-chat" function on Supabase ----
-    async function askNova(messages, image) {
+    // 🌐 button: search the web for the next message
+    let webSearchOn = false;
+    function setWebSearch(on) {
+      webSearchOn = on;
+      $("webBtn").classList.toggle("on", on);
+      $("webBtn").setAttribute("aria-pressed", on ? "true" : "false");
+      $("input").placeholder = on ? "Search the web with Nova AI..." : "Message Nova AI...";
+    }
+    $("webBtn").onclick = () => { setWebSearch(!webSearchOn); $("input").focus(); };
+
+    async function askNova(messages, image, search = false) {
       const studio = IS_DESKTOP_APP && studioConnected;
       const computer = HAS_COMPUTER;
-      const body = { messages, studio, computer, folder: computer ? novaFolder : null };
+      const body = { messages, studio, computer, folder: computer ? novaFolder : null, search };
       if (image) body.image = image;
       const { data, error } = await db.functions.invoke("nova-chat", { body });
       if (!error) return { ok: true, ...data };
@@ -1165,17 +1181,17 @@
     // (also used to send computer results and screenshots back to Nova)
     let sending = false;
 
-    async function sendToNova(text, { image = null, typed = false } = {}) {
+    async function sendToNova(text, { image = null, typed = false, search = false } = {}) {
       if (sending) return;
       sending = true;
       $("sendBtn").disabled = true;
       const shownText = image ? text + "\n📸 (screenshot)" : text;
 
       const userBubble = addBubble("user", shownText);
-      const thinking = addBubble("assistant", "Nova is thinking...");
+      const thinking = addBubble("assistant", search ? "Nova is searching the web..." : "Nova is thinking...");
       thinking.classList.add("thinking");
 
-      const result = await askNova([...currentMessages, { role: "user", content: text }], image);
+      const result = await askNova([...currentMessages, { role: "user", content: text }], image, search);
       thinking.remove();
       sending = false;
 
@@ -1231,7 +1247,9 @@
       const text = $("input").value.trim();
       if (!text || sending) return;
       $("input").value = "";
-      sendToNova(text, { typed: true });
+      const search = webSearchOn;
+      setWebSearch(false); // the 🌐 button turns off after each message
+      sendToNova(text, { typed: true, search });
     };
 
     // Enter = send, Shift+Enter = new line
