@@ -1,0 +1,32 @@
+{
+  "name": "nova-ai",
+  "productName": "Nova AI",
+  "version": "1.0.0",
+  "description": "Nova AI for your computer",
+  "author": "sorrymygame123-coder",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "io.github.sorrymygame123coder.novaai",
+    "productName": "Nova AI",
+    "files": ["main.js", "preload.js", "icon.png"],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Nova AI",
+      "artifactName": "Nova-AI-Setup.${ext}"
+    }
+  }
+}
