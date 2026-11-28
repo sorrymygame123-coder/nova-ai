@@ -730,7 +730,17 @@
       if (!action) return makeCodeBlock(lang, code);
 
       // What the action is about: a path, a website, a command...
-      const target = lang === "nova-file" ? info : code.trim().split("\n")[0].trim();
+      let target = lang === "nova-file" ? info : code.trim().split("\n")[0].trim();
+
+      // Nova forgot the file name on the ``` line? Maybe it's on the first line instead.
+      if (lang === "nova-file" && !target) {
+        const lines = code.split("\n");
+        const first = lines[0].replace(/^(--|\/\/|#)\s*/, "").replace(/^(file|path|name)\s*:\s*/i, "").trim();
+        if (/^[\w\-. \/\\]+\.\w{1,10}$/.test(first)) {
+          target = first;
+          code = lines.slice(1).join("\n");
+        }
+      }
       const wrap = document.createElement("div");
       wrap.className = "code-wrap";
 
@@ -764,8 +774,17 @@
 
       const btn = document.createElement("button");
       btn.className = "run-btn";
-      btn.textContent = action.icon + " " + action.label(lang === "nova-run" ? "" : target);
-      btn.onclick = () => runComputerAction(lang, target, code, btn, result);
+      btn.textContent = action.icon + " " + action.label(lang === "nova-run" ? "" : target || "file");
+      btn.onclick = () => {
+        // Still no file name → ask the user
+        if (lang === "nova-file" && !target) {
+          const name = prompt("What should the file be called? (for example: notes.txt or scripts/Spin.lua)");
+          if (!name || !name.trim()) return;
+          target = name.trim();
+          btn.textContent = action.icon + " " + action.label(target);
+        }
+        runComputerAction(lang, target, code, btn, result);
+      };
       row.append(btn, result);
       wrap.appendChild(row);
       return wrap;
