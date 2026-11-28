@@ -1,0 +1,40 @@
+name: Build Nova AI computer app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install
+        working-directory: desktop
+        run: npm install
+
+      - name: Build the Windows installer
+        working-directory: desktop
+        run: npm run dist
+
+      - name: Read version
+        id: ver
+        working-directory: desktop
+        shell: bash
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Put the installer on the Releases page
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Nova AI ${{ steps.ver.outputs.version }}
+          body: Download Nova-AI-Setup.exe below to install Nova AI on Windows.
+          files: desktop/dist/Nova-AI-Setup.exe
+          make_latest: true
