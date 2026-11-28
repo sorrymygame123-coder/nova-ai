@@ -12,6 +12,7 @@ local HttpService = game:GetService("HttpService")
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local LogService = game:GetService("LogService")
 local RunService = game:GetService("RunService")
+local MarketplaceService = game:GetService("MarketplaceService")
 
 -- Don't run while you're play-testing (only in normal editing)
 if RunService:IsRunning() then
@@ -241,6 +242,22 @@ end
 local token = plugin:GetSetting("NovaToken")
 local polling = false
 
+-- The game's real name (published games), otherwise the file name
+local cachedPlaceId, cachedPlaceName = nil, nil
+local function placeName()
+	if game.PlaceId == 0 then
+		return game.Name
+	end
+	if cachedPlaceId ~= game.PlaceId then
+		cachedPlaceId = game.PlaceId
+		local ok, info = pcall(function()
+			return MarketplaceService:GetProductInfo(game.PlaceId)
+		end)
+		cachedPlaceName = (ok and type(info) == "table" and info.Name) or game.Name
+	end
+	return cachedPlaceName
+end
+
 local function stopPolling(message)
 	polling = false
 	token = nil
@@ -259,7 +276,7 @@ local function startPolling()
 
 	task.spawn(function()
 		while polling and token do
-			local ok, data = rpc("studio_poll", { p_token = token, p_place = game.Name })
+			local ok, data = rpc("studio_poll", { p_token = token, p_place = placeName() })
 			if not polling then
 				break
 			end
