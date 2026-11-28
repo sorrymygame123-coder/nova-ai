@@ -800,7 +800,14 @@
       let res;
       try {
         if (lang === "nova-list") res = await PC.list(target);
-        else if (lang === "nova-read") res = await PC.read(target);
+        else if (lang === "nova-read") {
+          // Nova tried to "read" a folder? Show it the files inside instead.
+          res = target ? await PC.read(target) : { ok: false, error: "That's a folder, not a file." };
+          if (!res.ok && /folder, not a file/i.test(res.error || "")) {
+            res = await PC.list(target);
+            if (res.ok) res.result = "(That's a folder, so here are the files inside it.)\n" + res.result;
+          }
+        }
         else if (lang === "nova-file") res = await PC.write(target, code);
         else if (lang === "nova-open") res = await PC.open(target);
         else if (lang === "nova-screenshot") res = await PC.screenshot();
