@@ -1,0 +1,1272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nova AI</title>
+  <!-- Makes Nova installable on phone, tablet and computer -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#0f1117" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Nova AI" />
+  <!-- Supabase library (accounts + saving chats) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #0f1117;
+      color: #e8e8ee;
+    }
+    .hidden { display: none !important; }
+    button { font-family: inherit; }
+
+    /* ===== Login screen ===== */
+    #authView {
+      min-height: 100%;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .card {
+      width: 100%; max-width: 380px; background: #1a1d27;
+      border: 1px solid #2a2e3b; border-radius: 16px; padding: 28px;
+    }
+    .logo { font-size: 26px; font-weight: 700; margin: 0 0 4px; }
+    .logo span { color: #8b9aff; }
+    .sub { margin: 0 0 20px; color: #9a9cab; font-size: 14px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+    .tab {
+      flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #2a2e3b;
+      background: transparent; color: #9a9cab; cursor: pointer; font-size: 14px;
+    }
+    .tab.active { background: #2b3350; color: #fff; border-color: #4a5a99; }
+    label { display: block; font-size: 13px; color: #9a9cab; margin: 12px 0 6px; }
+    input, textarea {
+      width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #2a2e3b;
+      background: #0f1117; color: #fff; font-size: 15px; font-family: inherit;
+    }
+    input:focus, textarea:focus { outline: none; border-color: #6b7cff; }
+    .btn {
+      width: 100%; margin-top: 20px; padding: 12px; border: none; border-radius: 10px;
+      background: #6b7cff; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.6; cursor: wait; }
+    .msg { margin-top: 16px; font-size: 14px; line-height: 1.4; min-height: 20px; }
+    .msg.error { color: #ff7b7b; }
+    .msg.ok { color: #7bffb0; }
+
+    /* ===== Chat screen ===== */
+    #appView { display: flex; height: 100vh; }
+    #sidebar {
+      width: 260px; flex-shrink: 0; background: #151821;
+      border-right: 1px solid #2a2e3b; display: flex; flex-direction: column;
+    }
+    .side-top { padding: 14px; border-bottom: 1px solid #2a2e3b; }
+    .new-chat {
+      width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #4a5a99;
+      background: #2b3350; color: #fff; cursor: pointer; font-size: 14px;
+    }
+    #chatList { flex: 1; overflow-y: auto; padding: 8px; }
+    .chat-item {
+      display: flex; align-items: center; gap: 6px; padding: 10px; border-radius: 8px;
+      cursor: pointer; color: #c8c9d4; font-size: 14px;
+    }
+    .chat-item:hover { background: #1f2330; }
+    .chat-item.active { background: #262b3b; color: #fff; }
+    .chat-item .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-item .del {
+      border: none; background: transparent; color: #777a8a; cursor: pointer;
+      font-size: 14px; padding: 2px 6px; border-radius: 6px;
+    }
+    .chat-item .del:hover { color: #ff7b7b; background: #2a2e3b; }
+    .side-bottom { padding: 14px; border-top: 1px solid #2a2e3b; font-size: 13px; color: #9a9cab; }
+    .side-bottom .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 8px; }
+    .logout {
+      width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #2a2e3b;
+      background: transparent; color: #c8c9d4; cursor: pointer;
+    }
+
+    #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .topbar {
+      display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+      border-bottom: 1px solid #2a2e3b; font-weight: 600;
+    }
+    #menuBtn {
+      display: none; border: none; background: #1f2330; color: #fff;
+      padding: 6px 10px; border-radius: 8px; cursor: pointer; font-size: 16px;
+    }
+    #messages { flex: 1; overflow-y: auto; padding: 20px 16px; }
+    .inner { max-width: 760px; margin: 0 auto; }
+    .bubble {
+      padding: 12px 14px; border-radius: 14px; margin: 10px 0; line-height: 1.5;
+      white-space: pre-wrap; word-wrap: break-word; max-width: 85%;
+    }
+    .bubble.user { background: #2b3350; margin-left: auto; }
+    .bubble.assistant { background: #1a1d27; border: 1px solid #2a2e3b; }
+    .bubble.thinking { color: #9a9cab; font-style: italic; }
+    .left { margin-left: auto; font-size: 13px; font-weight: 400; color: #9a9cab; }
+    .limit-note {
+      max-width: 760px; margin: 0 auto 8px; padding: 10px 12px; border-radius: 10px;
+      background: #2b2333; border: 1px solid #5a3a66; color: #f0c8ff; font-size: 14px; text-align: center;
+    }
+    .empty { text-align: center; color: #9a9cab; margin-top: 18vh; }
+    .empty h2 { color: #e8e8ee; font-size: 28px; margin-bottom: 6px; }
+
+    .composer { border-top: 1px solid #2a2e3b; padding: 12px 16px; }
+    .composer form { display: flex; gap: 8px; max-width: 760px; margin: 0 auto; }
+    .composer textarea { resize: none; height: 48px; max-height: 160px; }
+    .send {
+      border: none; border-radius: 10px; background: #6b7cff; color: #fff;
+      padding: 0 18px; font-weight: 600; cursor: pointer;
+    }
+    .send:disabled { opacity: 0.6; cursor: wait; }
+    .web-btn {
+      flex-shrink: 0; width: 48px; border-radius: 10px; border: 1px solid #2a2e3b;
+      background: #0f1117; font-size: 20px; cursor: pointer; filter: grayscale(1); opacity: 0.6;
+    }
+    .web-btn.on { border-color: #6b7cff; background: #2b3350; filter: none; opacity: 1; }
+
+    .side-links { display: flex; gap: 12px; margin-bottom: 10px; }
+    .side-links a { color: #8b9aff; text-decoration: none; font-size: 13px; }
+    .side-links a:hover { text-decoration: underline; }
+
+    /* ===== Code blocks in Nova's answers ===== */
+    .code-wrap { margin: 10px 0; border: 1px solid #2a2e3b; border-radius: 10px; overflow: hidden; white-space: normal; }
+    .code-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #151821; padding: 6px 10px; font-size: 12px; color: #9a9cab;
+    }
+    .code-head button {
+      border: 1px solid #2a2e3b; background: transparent; color: #c8c9d4;
+      border-radius: 6px; padding: 3px 8px; cursor: pointer; font-size: 12px;
+    }
+    .code-wrap pre {
+      margin: 0; padding: 12px; overflow-x: auto; background: #0b0d12;
+      font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 1.45; white-space: pre;
+    }
+    .run-row { padding: 8px 10px; background: #151821; border-top: 1px solid #2a2e3b; }
+    .run-btn {
+      border: none; border-radius: 8px; background: #6b7cff; color: #fff; font-weight: 600;
+      padding: 8px 14px; cursor: pointer; font-size: 13px;
+    }
+    .run-btn:disabled { opacity: 0.6; cursor: default; }
+    .run-result { margin-top: 8px; font-size: 13px; white-space: pre-wrap; color: #c8c9d4; }
+    .run-result.ok { color: #7bffb0; }
+    .run-result.err { color: #ff9b9b; }
+
+    /* ===== Roblox Studio panel (computer app only) ===== */
+    .studio { padding: 12px 14px; border-top: 1px solid #2a2e3b; font-size: 13px; }
+    .studio-title { font-weight: 600; color: #e8e8ee; margin-bottom: 4px; }
+    .studio-status { color: #9a9cab; margin-bottom: 8px; }
+    .studio-status.on { color: #7bffb0; }
+    .studio button {
+      width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #4a5a99;
+      background: #2b3350; color: #fff; cursor: pointer; font-size: 13px; margin-bottom: 6px;
+    }
+    .studio button.plain { background: transparent; border-color: #2a2e3b; color: #c8c9d4; }
+    .studio-code {
+      text-align: center; background: #0f1117; border: 1px dashed #4a5a99; border-radius: 8px;
+      padding: 8px; margin-bottom: 6px; color: #c8c9d4;
+    }
+    .studio-code b { display: block; font-size: 22px; letter-spacing: 3px; color: #fff; font-family: ui-monospace, Consolas, monospace; }
+    .studio a { color: #8b9aff; font-size: 12px; }
+
+    /* ===== New computer app version banner ===== */
+    .update-bar {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px;
+      background: #2b3350; border-bottom: 1px solid #4a5a99; font-size: 14px;
+    }
+    .update-bar a { color: #fff; font-weight: 600; }
+    .update-bar button { margin-left: auto; border: none; background: transparent; color: #c8c9d4; cursor: pointer; font-size: 14px; }
+    #sidebar { overflow-y: auto; }
+
+    /* ===== Ideas box + inbox ===== */
+    .modal {
+      position: fixed; inset: 0; z-index: 40; background: rgba(5, 6, 10, 0.78);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-card {
+      width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto;
+      background: #1a1d27; border: 1px solid #2a2e3b; border-radius: 16px; padding: 22px;
+    }
+    .modal-card h2 { margin: 0 0 6px; font-size: 20px; }
+    .modal-card .sub { margin-bottom: 14px; }
+    .modal-card textarea { height: 110px; resize: vertical; }
+    .row { display: flex; gap: 8px; margin-top: 10px; }
+    .row .btn { margin-top: 0; }
+    .btn.plain { background: #2a2e3b; }
+    .count { font-size: 12px; color: #9a9cab; text-align: right; margin-top: 4px; }
+    .idea {
+      border: 1px solid #2a2e3b; border-radius: 10px; padding: 10px 12px; margin-top: 10px;
+      background: #151821; font-size: 14px;
+    }
+    .idea .text { white-space: pre-wrap; word-wrap: break-word; color: #e8e8ee; }
+    .idea .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; color: #9a9cab; font-size: 12px; }
+    .idea select {
+      background: #0f1117; color: #e8e8ee; border: 1px solid #2a2e3b; border-radius: 6px; padding: 3px 6px; font-size: 12px;
+    }
+    .idea .del { margin-left: auto; border: none; background: transparent; color: #ff9b9b; cursor: pointer; font-size: 12px; }
+    .pill { padding: 2px 8px; border-radius: 999px; background: #2b3350; color: #c9d0ff; font-size: 12px; }
+    .pill.planned { background: #3a3320; color: #ffe08a; }
+    .pill.done { background: #1f3a2b; color: #7bffb0; }
+    .pill.no { background: #3a2530; color: #ffc2d2; }
+    .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+    .filters button {
+      border: 1px solid #2a2e3b; background: transparent; color: #c8c9d4; border-radius: 999px;
+      padding: 4px 10px; cursor: pointer; font-size: 12px;
+    }
+    .filters button.active { background: #2b3350; border-color: #4a5a99; color: #fff; }
+    .side-links { flex-wrap: wrap; row-gap: 4px; }
+    .side-links button { border: none; background: none; color: #8b9aff; cursor: pointer; font-size: 13px; padding: 0; }
+    .side-links button:hover { text-decoration: underline; }
+
+    /* ===== Web notice (must be accepted) ===== */
+    #webNotice {
+      position: fixed; inset: 0; z-index: 50; background: rgba(5, 6, 10, 0.78);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .notice-card {
+      width: 100%; max-width: 420px; background: #1a1d27; border: 1px solid #4a5a99;
+      border-radius: 16px; padding: 24px; text-align: center;
+    }
+    .notice-card .big { font-size: 40px; margin-bottom: 6px; }
+    .notice-card h2 { margin: 0 0 10px; font-size: 20px; }
+    .notice-card p { color: #c8c9d4; line-height: 1.5; margin: 0 0 10px; font-size: 15px; }
+    .notice-card a { color: #8b9aff; }
+
+    /* Phone screens: sidebar slides in */
+    @media (max-width: 700px) {
+      #menuBtn { display: block; }
+      #sidebar {
+        position: fixed; top: 0; bottom: 0; left: 0; z-index: 10;
+        transform: translateX(-100%); transition: transform 0.2s;
+      }
+      #sidebar.open { transform: translateX(0); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ===================== LOGIN SCREEN ===================== -->
+  <div id="authView">
+    <div class="card">
+      <p class="logo">Nova <span>AI</span></p>
+      <p class="sub">Sign up or log in to save your chats.</p>
+
+      <div class="tabs">
+        <button class="tab active" id="tabLogin">Log in</button>
+        <button class="tab" id="tabSignup">Sign up</button>
+      </div>
+
+      <form id="authForm">
+        <label for="email">Email</label>
+        <input id="email" type="email" required placeholder="you@example.com" />
+        <label for="password">Password</label>
+        <input id="password" type="password" required minlength="6" placeholder="At least 6 characters" />
+        <button class="btn" id="submitBtn" type="submit">Log in</button>
+      </form>
+      <div class="msg" id="authMsg"></div>
+    </div>
+  </div>
+
+  <!-- ===================== CHAT SCREEN ===================== -->
+  <div id="appView" class="hidden">
+    <aside id="sidebar">
+      <div class="side-top">
+        <button class="new-chat" id="newChatBtn">+ New chat</button>
+      </div>
+      <div id="chatList"></div>
+
+      <!-- Roblox Studio connection (only shows in the computer app) -->
+      <div class="studio hidden" id="studioBox">
+        <div class="studio-title">🎮 Roblox Studio</div>
+        <div class="studio-status" id="studioStatus">Not connected</div>
+        <div class="studio-code hidden" id="studioCode"></div>
+        <button id="studioConnectBtn">Connect Roblox Studio</button>
+        <button class="plain hidden" id="studioDisconnectBtn">Disconnect</button>
+        <a href="NovaAI.lua" download="NovaAI.lua">Get the Studio plugin</a>
+      </div>
+
+      <!-- Your computer (only shows in the computer app) -->
+      <div class="studio hidden" id="pcBox">
+        <div class="studio-title">💻 Your computer</div>
+        <div class="studio-status" id="pcFolder" style="word-break:break-all">No folder picked yet</div>
+        <button id="pcPickBtn">Pick a folder</button>
+        <button class="plain" id="pcShotBtn">📸 Show Nova my screen</button>
+      </div>
+
+      <div class="side-bottom">
+        <div class="side-links">
+          <button id="ideaBtn">💡 Suggest an idea</button>
+          <button id="inboxBtn" class="hidden">📬 Ideas inbox</button>
+          <a href="index.html#whats-new">What's new</a>
+          <a href="index.html#download">Download</a>
+        </div>
+        <div class="who" id="userEmail"></div>
+        <button class="logout" id="logoutBtn">Log out</button>
+      </div>
+    </aside>
+
+    <main id="main">
+      <div class="update-bar hidden" id="updateBar">
+        <span>✨ A new version of the Nova AI computer app is ready!</span>
+        <a href="https://github.com/sorrymygame123-coder/nova-ai/releases/latest/download/Nova-AI-Setup.exe">Download it</a>
+        <button id="updateClose" aria-label="Close">✕</button>
+      </div>
+      <div class="topbar">
+        <button id="menuBtn">☰</button>
+        <span id="chatTitle">Nova AI</span>
+        <span class="left" id="leftCount"></span>
+      </div>
+      <div id="messages"><div class="inner" id="messagesInner"></div></div>
+      <div class="composer">
+        <div class="limit-note hidden" id="limitNote"></div>
+        <form id="sendForm">
+          <button type="button" class="web-btn" id="webBtn" title="Search the web for this message" aria-pressed="false">🌐</button>
+          <textarea id="input" placeholder="Message Nova AI..." required></textarea>
+          <button class="send" id="sendBtn" type="submit">Send</button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <!-- ===================== IDEAS BOX ===================== -->
+  <div id="ideaModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ideaTitle">
+    <div class="modal-card">
+      <h2 id="ideaTitle">💡 Suggest an idea</h2>
+      <p class="sub">What should we add to Nova AI next? Every idea gets read!</p>
+      <textarea id="ideaText" maxlength="1000" placeholder="I wish Nova AI could..."></textarea>
+      <div class="count" id="ideaCount">0 / 1000</div>
+      <div class="row">
+        <button class="btn" id="ideaSend">Send idea</button>
+        <button class="btn plain" id="ideaClose">Close</button>
+      </div>
+      <div class="msg" id="ideaMsg"></div>
+      <div id="myIdeasBox" class="hidden">
+        <p class="sub" style="margin:14px 0 0">Your ideas:</p>
+        <div id="myIdeas"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== IDEAS INBOX (only you) ===================== -->
+  <div id="inboxModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="inboxTitle">
+    <div class="modal-card">
+      <h2 id="inboxTitle">📬 Ideas inbox</h2>
+      <p class="sub">Only you can see this. Ideas from everyone, newest first.</p>
+      <div class="filters" id="inboxFilters">
+        <button data-f="all" class="active">All</button>
+        <button data-f="new">New</button>
+        <button data-f="planned">Planned</button>
+        <button data-f="done">Done</button>
+        <button data-f="no">Not now</button>
+      </div>
+      <div id="inboxList"></div>
+      <div class="row"><button class="btn plain" id="inboxClose">Close</button></div>
+    </div>
+  </div>
+
+  <!-- ===================== WEB NOTICE ===================== -->
+  <!-- Shown every time someone logs in on the web. Only closes when they accept. -->
+  <div id="webNotice" class="hidden" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+    <div class="notice-card">
+      <div class="big">🌐</div>
+      <h2 id="noticeTitle">You're using Nova AI on the web</h2>
+      <p>On the web, Nova AI <b>can't connect</b> to Roblox Studio, your computer, or other things. You can still chat with Nova as much as you want.</p>
+      <p>To connect Nova, <a href="index.html#download">download Nova AI for your computer</a>.</p>
+      <button class="btn" id="acceptNotice">I understand</button>
+    </div>
+  </div>
+
+  <script>
+    // ====== YOUR SUPABASE PROJECT ======
+    const SUPABASE_URL = "https://lhmxpsotzhauhljssyha.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_r0fECBAWplZTrgkbr8tT_w_BaXW30H7"; // public key, safe in websites
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const $ = (id) => document.getElementById(id);
+
+    let currentUser = null;
+    let currentChatId = null; // null = a new chat that isn't saved yet
+    let chats = [];
+    let currentMessages = []; // messages in the open chat (sent to Nova as memory)
+    let lockTimer = null;
+
+    // Is this the downloaded computer app? (The computer app will set window.novaDesktop.)
+    // Everywhere else (web browser, phone, tablet) Nova can't connect to things.
+    const IS_DESKTOP_APP = !!window.novaDesktop;
+
+    function showWebNotice() {
+      if (IS_DESKTOP_APP) return;
+      $("webNotice").classList.remove("hidden");
+      $("acceptNotice").focus();
+    }
+    $("acceptNotice").onclick = () => $("webNotice").classList.add("hidden");
+
+    // Where the verification email link should send people back to
+    function verifyRedirect() {
+      return location.protocol.startsWith("http") ? location.origin + location.pathname : undefined;
+    }
+
+    // Turn on the installable app (works once Nova is on a real website)
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("sw.js");
+    }
+
+    // =========================================================
+    //  LOGIN / SIGN UP
+    // =========================================================
+    let mode = "login";
+
+    function authMessage(text, type) {
+      $("authMsg").textContent = text;
+      $("authMsg").className = "msg " + (type || "");
+    }
+
+    function setMode(newMode) {
+      mode = newMode;
+      $("tabLogin").classList.toggle("active", mode === "login");
+      $("tabSignup").classList.toggle("active", mode === "signup");
+      $("submitBtn").textContent = mode === "login" ? "Log in" : "Create account";
+      authMessage("");
+    }
+    $("tabLogin").onclick = () => setMode("login");
+    $("tabSignup").onclick = () => setMode("signup");
+
+    $("authForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const email = $("email").value.trim();
+      const password = $("password").value;
+      $("submitBtn").disabled = true;
+      authMessage("Please wait...");
+
+      if (mode === "signup") {
+        const { data, error } = await db.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: verifyRedirect() },
+        });
+        if (error) {
+          authMessage(error.message, "error");
+        } else if (data.user && data.user.identities && data.user.identities.length === 0) {
+          authMessage("An account with this email already exists. Try logging in.", "error");
+        } else {
+          setMode("login");
+          authMessage("Account created! 📧 Check your email and click the verification link. Then come back and log in.", "ok");
+        }
+      } else {
+        const { data, error } = await db.auth.signInWithPassword({ email, password });
+        if (error) {
+          if (error.message.toLowerCase().includes("not confirmed")) {
+            authMessage("You need to verify your email first. Check your inbox (and spam folder).", "error");
+          } else {
+            authMessage(error.message, "error");
+          }
+        } else {
+          openApp(data.user);
+        }
+      }
+      $("submitBtn").disabled = false;
+    };
+
+    $("logoutBtn").onclick = async () => {
+      await db.auth.signOut();
+      currentUser = null;
+      currentChatId = null;
+      chats = [];
+      currentMessages = [];
+      clearInterval(lockTimer);
+      $("limitNote").classList.add("hidden");
+      $("sendBtn").disabled = false;
+      $("input").disabled = false;
+      $("leftCount").textContent = "";
+      $("webNotice").classList.add("hidden");
+      stopStudio();
+      $("pcBox").classList.add("hidden");
+      isAdmin = false;
+      $("inboxBtn").classList.add("hidden");
+      $("ideaModal").classList.add("hidden");
+      $("inboxModal").classList.add("hidden");
+      $("appView").classList.add("hidden");
+      $("authView").classList.remove("hidden");
+      $("password").value = "";
+      authMessage("You logged out. Log in again to see your chats.", "ok");
+    };
+
+    // =========================================================
+    //  CHAT SCREEN
+    // =========================================================
+    async function openApp(user) {
+      currentUser = user;
+      $("authView").classList.add("hidden");
+      $("appView").classList.remove("hidden");
+      $("userEmail").textContent = user.email;
+      showWebNotice(); // every time someone logs in (or opens Nova logged in) on the web
+      startStudio();   // computer app only
+      startComputer(); // computer app only
+      checkDesktopUpdate();
+      checkAdmin();    // shows the Ideas inbox only for the owner
+      if (location.hash === "#idea") openIdeas(); // came from "Suggest an idea" on the home page
+      await loadChats();
+      startNewChat();
+      loadUsage();
+    }
+
+    // =========================================================
+    //  MESSAGE LIMIT (30-minute batch)
+    // =========================================================
+    async function loadUsage() {
+      const { data } = await db.from("usage").select("locked_until").maybeSingle();
+      if (data && data.locked_until && new Date(data.locked_until) > new Date()) {
+        showLock(data.locked_until);
+      }
+    }
+
+    function showRemaining(remaining) {
+      if (typeof remaining === "number") {
+        $("leftCount").textContent = remaining + " messages left";
+      }
+    }
+
+    function showLock(lockedUntil) {
+      const until = new Date(lockedUntil);
+      $("limitNote").classList.remove("hidden");
+      $("sendBtn").disabled = true;
+      $("input").disabled = true;
+      $("leftCount").textContent = "0 messages left";
+      clearInterval(lockTimer);
+
+      const tick = () => {
+        const ms = until - new Date();
+        if (ms <= 0) {
+          clearInterval(lockTimer);
+          $("limitNote").classList.add("hidden");
+          $("sendBtn").disabled = false;
+          $("input").disabled = false;
+          $("leftCount").textContent = "New messages ready! ✨";
+          return;
+        }
+        const min = Math.floor(ms / 60000);
+        const sec = Math.floor((ms % 60000) / 1000);
+        $("limitNote").textContent =
+          "You used all your messages for now. New ones in " +
+          min + ":" + String(sec).padStart(2, "0") + " ⏳";
+      };
+      tick();
+      lockTimer = setInterval(tick, 1000);
+    }
+
+    // Load this user's chats from the database (newest first)
+    async function loadChats() {
+      const { data, error } = await db
+        .from("chats")
+        .select("id, title, created_at")
+        .order("created_at", { ascending: false });
+      if (error) {
+        alert("Couldn't load chats: " + error.message);
+        return;
+      }
+      chats = data;
+      renderChatList();
+    }
+
+    function renderChatList() {
+      const list = $("chatList");
+      list.innerHTML = "";
+      for (const chat of chats) {
+        const item = document.createElement("div");
+        item.className = "chat-item" + (chat.id === currentChatId ? " active" : "");
+
+        const title = document.createElement("span");
+        title.className = "title";
+        title.textContent = chat.title;
+
+        const del = document.createElement("button");
+        del.className = "del";
+        del.textContent = "✕";
+        del.title = "Delete chat";
+        del.onclick = (e) => { e.stopPropagation(); deleteChat(chat.id); };
+
+        item.onclick = () => openChat(chat.id);
+        item.append(title, del);
+        list.appendChild(item);
+      }
+    }
+
+    function startNewChat() {
+      currentChatId = null;
+      currentMessages = [];
+      $("chatTitle").textContent = "New chat";
+      $("messagesInner").innerHTML =
+        '<div class="empty"><h2>Hi, I\'m Nova AI ✨</h2><p>Ask me anything to start a chat.</p></div>';
+      renderChatList();
+      $("sidebar").classList.remove("open");
+      $("input").focus();
+    }
+
+    async function openChat(chatId) {
+      currentChatId = chatId;
+      const chat = chats.find((c) => c.id === chatId);
+      $("chatTitle").textContent = chat ? chat.title : "Chat";
+      renderChatList();
+      $("sidebar").classList.remove("open");
+      $("messagesInner").innerHTML = "";
+
+      const { data, error } = await db
+        .from("messages")
+        .select("role, content, created_at")
+        .eq("chat_id", chatId)
+        .order("created_at", { ascending: true });
+      if (error) {
+        alert("Couldn't load messages: " + error.message);
+        return;
+      }
+      currentMessages = data.map((m) => ({ role: m.role, content: m.content }));
+      for (const m of data) addBubble(m.role, m.content);
+    }
+
+    async function deleteChat(chatId) {
+      if (!confirm("Delete this chat?")) return;
+      const { error } = await db.from("chats").delete().eq("id", chatId);
+      if (error) {
+        alert("Couldn't delete: " + error.message);
+        return;
+      }
+      chats = chats.filter((c) => c.id !== chatId);
+      if (currentChatId === chatId) startNewChat();
+      else renderChatList();
+    }
+
+    function addBubble(role, text) {
+      const empty = document.querySelector(".empty");
+      if (empty) empty.remove();
+      const b = document.createElement("div");
+      b.className = "bubble " + role;
+      if (role === "assistant") renderAnswer(b, text);
+      else b.textContent = text;
+      $("messagesInner").appendChild(b);
+      $("messages").scrollTop = $("messages").scrollHeight;
+      return b;
+    }
+
+    async function saveMessage(role, content) {
+      const { error } = await db.from("messages").insert({ chat_id: currentChatId, role, content });
+      if (error) alert("Couldn't save message: " + error.message);
+    }
+
+    // =========================================================
+    //  SHOWING NOVA'S ANSWERS (with code blocks)
+    // =========================================================
+    function renderAnswer(bubble, text) {
+      const fence = /```([\w+-]*)([^\n]*)\n?([\s\S]*?)(```|$)/g;
+      let last = 0;
+      let match;
+      while ((match = fence.exec(text)) !== null) {
+        if (match.index > last) bubble.append(text.slice(last, match.index));
+        const lang = match[1].toLowerCase();
+        const info = match[2].trim();
+        const code = match[3].replace(/\n$/, "");
+        bubble.appendChild(lang.startsWith("nova-") ? makeActionBlock(lang, info, code) : makeCodeBlock(lang, code));
+        last = fence.lastIndex;
+        if (match[0].length === 0) break;
+      }
+      if (last < text.length) bubble.append(text.slice(last));
+    }
+
+    function makeCodeBlock(lang, code) {
+      const wrap = document.createElement("div");
+      wrap.className = "code-wrap";
+
+      const head = document.createElement("div");
+      head.className = "code-head";
+      const label = document.createElement("span");
+      label.textContent = lang || "code";
+      const copy = document.createElement("button");
+      copy.textContent = "Copy";
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(code); copy.textContent = "Copied!"; }
+        catch (_) { copy.textContent = "Couldn't copy"; }
+        setTimeout(() => (copy.textContent = "Copy"), 1500);
+      };
+      head.append(label, copy);
+
+      const pre = document.createElement("pre");
+      pre.textContent = code;
+      wrap.append(head, pre);
+
+      // "Run in Roblox Studio" — only in the computer app
+      if (IS_DESKTOP_APP && ["lua", "luau", ""].includes(lang)) {
+        const row = document.createElement("div");
+        row.className = "run-row";
+        const btn = document.createElement("button");
+        btn.className = "run-btn";
+        btn.textContent = "▶ Run in Roblox Studio";
+        const result = document.createElement("div");
+        result.className = "run-result";
+        btn.onclick = () => runInStudio(code, btn, result);
+        row.append(btn, result);
+        wrap.appendChild(row);
+      }
+      return wrap;
+    }
+
+    // =========================================================
+    //  YOUR COMPUTER (computer app only)
+    //  Every change pops up an "Allow?" box from the computer app itself.
+    // =========================================================
+    const PC = IS_DESKTOP_APP ? window.novaDesktop.computer : null;
+    const HAS_COMPUTER = !!PC;
+    let novaFolder = null;
+    const MAX_RESULT = 12000;
+
+    const ACTIONS = {
+      "nova-list":       { icon: "📂", label: (t) => "Let Nova look at " + (t || "your Nova folder"), sendsBack: true },
+      "nova-read":       { icon: "📄", label: (t) => "Let Nova read " + t, sendsBack: true },
+      "nova-file":       { icon: "💾", label: (t) => "Save " + t, sendsBack: false },
+      "nova-open":       { icon: "🌐", label: (t) => "Open " + t, sendsBack: false },
+      "nova-screenshot": { icon: "📸", label: () => "Show Nova my screen", sendsBack: true },
+      "nova-run":        { icon: "⚡", label: () => "Run this command", sendsBack: true },
+    };
+
+    function makeActionBlock(lang, info, code) {
+      const action = ACTIONS[lang];
+      if (!action) return makeCodeBlock(lang, code);
+
+      // What the action is about: a path, a website, a command...
+      let target = lang === "nova-file" ? info : code.trim().split("\n")[0].trim();
+
+      // Nova forgot the file name on the ``` line? Maybe it's on the first line instead.
+      if (lang === "nova-file" && !target) {
+        const lines = code.split("\n");
+        const first = lines[0].replace(/^(--|\/\/|#)\s*/, "").replace(/^(file|path|name)\s*:\s*/i, "").trim();
+        if (/^[\w\-. \/\\]+\.\w{1,10}$/.test(first)) {
+          target = first;
+          code = lines.slice(1).join("\n");
+        }
+      }
+      const wrap = document.createElement("div");
+      wrap.className = "code-wrap";
+
+      const head = document.createElement("div");
+      head.className = "code-head";
+      const label = document.createElement("span");
+      label.textContent = "💻 Computer · " + lang.replace("nova-", "");
+      head.appendChild(label);
+      wrap.appendChild(head);
+
+      // Show what will happen (file content or command)
+      if (lang === "nova-file" || lang === "nova-run") {
+        const pre = document.createElement("pre");
+        pre.textContent = lang === "nova-file" ? code : code.trim();
+        wrap.appendChild(pre);
+      }
+
+      const row = document.createElement("div");
+      row.className = "run-row";
+      const result = document.createElement("div");
+      result.className = "run-result";
+
+      if (!HAS_COMPUTER) {
+        result.textContent = IS_DESKTOP_APP
+          ? "Update the Nova AI computer app to use this."
+          : "This only works in the Nova AI computer app.";
+        row.appendChild(result);
+        wrap.appendChild(row);
+        return wrap;
+      }
+
+      const btn = document.createElement("button");
+      btn.className = "run-btn";
+      btn.textContent = action.icon + " " + action.label(lang === "nova-run" ? "" : target || "file");
+      btn.onclick = () => {
+        // Still no file name → ask the user
+        if (lang === "nova-file" && !target) {
+          const name = prompt("What should the file be called? (for example: notes.txt or scripts/Spin.lua)");
+          if (!name || !name.trim()) return;
+          target = name.trim();
+          btn.textContent = action.icon + " " + action.label(target);
+        }
+        runComputerAction(lang, target, code, btn, result);
+      };
+      row.append(btn, result);
+      wrap.appendChild(row);
+      return wrap;
+    }
+
+    async function runComputerAction(lang, target, code, btn, result) {
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Waiting for you to click Allow...";
+      result.className = "run-result";
+      result.textContent = "";
+
+      let res;
+      try {
+        if (lang === "nova-list") res = await PC.list(target);
+        else if (lang === "nova-read") {
+          // Nova tried to "read" a folder? Show it the files inside instead.
+          res = target ? await PC.read(target) : { ok: false, error: "That's a folder, not a file." };
+          if (!res.ok && /folder, not a file/i.test(res.error || "")) {
+            res = await PC.list(target);
+            if (res.ok) res.result = "(That's a folder, so here are the files inside it.)\n" + res.result;
+          }
+        }
+        else if (lang === "nova-file") res = await PC.write(target, code);
+        else if (lang === "nova-open") res = await PC.open(target);
+        else if (lang === "nova-screenshot") res = await PC.screenshot();
+        else if (lang === "nova-run") res = await PC.run(code.trim());
+      } catch (e) {
+        res = { ok: false, error: String(e && e.message ? e.message : e) };
+      }
+
+      btn.disabled = false;
+      btn.textContent = oldText;
+
+      if (!res || !res.ok) {
+        result.className = "run-result err";
+        result.textContent = "❌ " + ((res && res.error) || "Something went wrong.");
+        return;
+      }
+
+      result.className = "run-result ok";
+      if (lang === "nova-file" || lang === "nova-open") {
+        result.textContent = "✅ " + res.result;
+        return;
+      }
+
+      // Send the result back to Nova so it can keep going
+      if (lang === "nova-screenshot") {
+        result.textContent = "✅ Screenshot sent to Nova.";
+        sendToNova("Here is a screenshot of my screen. What do you see?", { image: res.result });
+        return;
+      }
+      let out = String(res.result);
+      if (out.length > MAX_RESULT) out = out.slice(0, MAX_RESULT) + "\n...(cut off, too long)";
+      result.textContent = "✅ Sent the result to Nova.";
+      const what = lang === "nova-run" ? "the command" : lang.replace("nova-", "") + " " + (target || "(Nova folder)");
+      sendToNova("🖥️ Result of " + what + ":\n```\n" + out + "\n```");
+    }
+
+    async function startComputer() {
+      if (!IS_DESKTOP_APP) return;
+      $("pcBox").classList.remove("hidden");
+      if (!HAS_COMPUTER) {
+        $("pcFolder").textContent = "Update the computer app to connect your computer.";
+        $("pcPickBtn").classList.add("hidden");
+        $("pcShotBtn").classList.add("hidden");
+        return;
+      }
+      const res = await PC.getFolder();
+      showFolder(res && res.ok ? res.result : null);
+    }
+
+    function showFolder(folder) {
+      novaFolder = folder;
+      $("pcFolder").textContent = folder ? "📁 " + folder : "No folder picked yet";
+      $("pcPickBtn").textContent = folder ? "Change folder" : "Pick a folder";
+    }
+
+    $("pcPickBtn").onclick = async () => {
+      const res = await PC.pickFolder();
+      if (res && res.ok) showFolder(res.result);
+    };
+
+    $("pcShotBtn").onclick = async () => {
+      const res = await PC.screenshot();
+      if (!res || !res.ok) {
+        if (res && res.error && res.error !== "You didn't allow it.") alert(res.error);
+        return;
+      }
+      $("sidebar").classList.remove("open");
+      sendToNova("Here is a screenshot of my screen. What do you see?", { image: res.result });
+    };
+
+    // ---- "New version of the computer app" banner ----
+    const LATEST_DESKTOP_VERSION = "1.1.0"; // change this when you build a new computer app version
+    function isOlder(a, b) {
+      const pa = String(a).split(".").map(Number), pb = String(b).split(".").map(Number);
+      for (let i = 0; i < 3; i++) {
+        if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) < (pb[i] || 0);
+      }
+      return false;
+    }
+    function checkDesktopUpdate() {
+      if (IS_DESKTOP_APP && isOlder(window.novaDesktop.version || "1.0.0", LATEST_DESKTOP_VERSION)) {
+        $("updateBar").classList.remove("hidden");
+      }
+    }
+    $("updateClose").onclick = () => $("updateBar").classList.add("hidden");
+
+    // =========================================================
+    //  ROBLOX STUDIO CONNECTION (computer app only)
+    // =========================================================
+    let studioConnected = false;
+    let studioTimer = null;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    async function checkStudio() {
+      const { data } = await db.rpc("studio_status");
+      studioConnected = !!(data && data.connected);
+      const st = $("studioStatus");
+      if (studioConnected) {
+        st.textContent = "✅ Connected" + (data.place ? " to " + data.place : "");
+        st.className = "studio-status on";
+        $("studioCode").classList.add("hidden");
+        $("studioConnectBtn").classList.add("hidden");
+        $("studioDisconnectBtn").classList.remove("hidden");
+      } else {
+        st.textContent = "Not connected";
+        st.className = "studio-status";
+        $("studioConnectBtn").classList.remove("hidden");
+        $("studioDisconnectBtn").classList.add("hidden");
+      }
+    }
+
+    function startStudio() {
+      if (!IS_DESKTOP_APP) return;
+      $("studioBox").classList.remove("hidden");
+      checkStudio();
+      clearInterval(studioTimer);
+      studioTimer = setInterval(checkStudio, 5000);
+    }
+
+    function stopStudio() {
+      clearInterval(studioTimer);
+      studioConnected = false;
+      $("studioBox").classList.add("hidden");
+    }
+
+    $("studioConnectBtn").onclick = async () => {
+      const { data, error } = await db.rpc("studio_new_code");
+      if (error) { alert("Couldn't make a code: " + error.message); return; }
+      const box = $("studioCode");
+      box.innerHTML = "";
+      const big = document.createElement("b");
+      big.textContent = data;
+      box.append("Type this code in the Nova AI plugin in Roblox Studio:", big, "Works for 10 minutes.");
+      box.classList.remove("hidden");
+    };
+
+    $("studioDisconnectBtn").onclick = async () => {
+      if (!confirm("Disconnect Roblox Studio from Nova AI?")) return;
+      await db.rpc("studio_disconnect");
+      checkStudio();
+    };
+
+    async function runInStudio(code, btn, result) {
+      if (!studioConnected) {
+        result.className = "run-result err";
+        result.textContent = "Roblox Studio isn't connected. Use \"Connect Roblox Studio\" in the sidebar first.";
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Sending to Studio...";
+      result.className = "run-result";
+      result.textContent = "";
+
+      const { data, error } = await db.from("studio_commands").insert({ code }).select("id").single();
+      if (error) {
+        btn.disabled = false;
+        btn.textContent = "▶ Run in Roblox Studio";
+        result.className = "run-result err";
+        result.textContent = "Couldn't send: " + error.message;
+        return;
+      }
+
+      // Wait for Studio to run it (up to 60 seconds)
+      for (let i = 0; i < 60; i++) {
+        await sleep(1000);
+        const { data: row } = await db.from("studio_commands").select("status, output").eq("id", data.id).single();
+        if (!row) continue;
+        if (row.status === "running") btn.textContent = "Running in Studio...";
+        if (row.status === "done" || row.status === "error") {
+          btn.disabled = false;
+          btn.textContent = "▶ Run again";
+          result.className = "run-result " + (row.status === "done" ? "ok" : "err");
+          result.textContent = (row.status === "done" ? "✅ Done in Studio! (Ctrl+Z in Studio undoes it)\n" : "❌ Studio had a problem:\n") + (row.output || "");
+          return;
+        }
+      }
+      btn.disabled = false;
+      btn.textContent = "▶ Run in Roblox Studio";
+      result.className = "run-result err";
+      result.textContent = "Studio didn't answer. Is Roblox Studio open with the Nova AI plugin connected?";
+    }
+
+    // =========================================================
+    //  IDEAS BOX (everyone) + IDEAS INBOX (only the owner)
+    // =========================================================
+    const STATUS_NAMES = { new: "New", planned: "Planned", done: "Done", no: "Not now" };
+    let isAdmin = false;
+    let allIdeas = [];
+    let inboxFilter = "all";
+
+    function niceDate(iso) {
+      return new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    }
+
+    function ideaMessage(text, type) {
+      $("ideaMsg").textContent = text;
+      $("ideaMsg").className = "msg " + (type || "");
+    }
+
+    async function openIdeas() {
+      $("ideaModal").classList.remove("hidden");
+      $("sidebar").classList.remove("open");
+      ideaMessage("");
+      $("ideaText").focus();
+      loadMyIdeas();
+    }
+
+    async function loadMyIdeas() {
+      const { data } = await db
+        .from("ideas")
+        .select("message, status, created_at")
+        .eq("user_id", currentUser.id)
+        .order("created_at", { ascending: false })
+        .limit(20);
+      const box = $("myIdeas");
+      box.innerHTML = "";
+      $("myIdeasBox").classList.toggle("hidden", !data || data.length === 0);
+      for (const idea of data || []) {
+        const div = document.createElement("div");
+        div.className = "idea";
+        const text = document.createElement("div");
+        text.className = "text";
+        text.textContent = idea.message;
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        const pill = document.createElement("span");
+        pill.className = "pill " + idea.status;
+        pill.textContent = STATUS_NAMES[idea.status];
+        meta.append(pill, niceDate(idea.created_at));
+        div.append(text, meta);
+        box.appendChild(div);
+      }
+    }
+
+    $("ideaBtn").onclick = openIdeas;
+    $("ideaClose").onclick = () => $("ideaModal").classList.add("hidden");
+    $("ideaText").oninput = () => ($("ideaCount").textContent = $("ideaText").value.length + " / 1000");
+
+    $("ideaSend").onclick = async () => {
+      const text = $("ideaText").value.trim();
+      if (!text) { ideaMessage("Write your idea first.", "error"); return; }
+      $("ideaSend").disabled = true;
+      const { error } = await db.rpc("send_idea", { p_message: text });
+      $("ideaSend").disabled = false;
+      if (error) { ideaMessage(error.message, "error"); return; }
+      $("ideaText").value = "";
+      $("ideaCount").textContent = "0 / 1000";
+      ideaMessage("Thank you! Your idea was sent. 💜", "ok");
+      loadMyIdeas();
+      if (isAdmin) refreshInboxCount();
+    };
+
+    // ---- Owner only ----
+    async function checkAdmin() {
+      const { data } = await db.rpc("is_nova_admin");
+      isAdmin = data === true;
+      $("inboxBtn").classList.toggle("hidden", !isAdmin);
+      if (isAdmin) refreshInboxCount();
+    }
+
+    async function refreshInboxCount() {
+      const { count } = await db.from("ideas").select("id", { count: "exact", head: true }).eq("status", "new");
+      $("inboxBtn").textContent = "📬 Ideas inbox" + (count ? " (" + count + " new)" : "");
+    }
+
+    async function openInbox() {
+      $("inboxModal").classList.remove("hidden");
+      $("sidebar").classList.remove("open");
+      $("inboxList").textContent = "Loading...";
+      const { data, error } = await db
+        .from("ideas")
+        .select("id, email, message, status, created_at")
+        .order("created_at", { ascending: false })
+        .limit(500);
+      if (error) { $("inboxList").textContent = "Couldn't load ideas: " + error.message; return; }
+      allIdeas = data;
+      renderInbox();
+    }
+
+    function renderInbox() {
+      const list = $("inboxList");
+      list.innerHTML = "";
+      const shown = allIdeas.filter((i) => inboxFilter === "all" || i.status === inboxFilter);
+      if (shown.length === 0) {
+        list.innerHTML = '<p class="sub" style="margin-top:12px">No ideas here yet.</p>';
+        return;
+      }
+      for (const idea of shown) {
+        const div = document.createElement("div");
+        div.className = "idea";
+        const text = document.createElement("div");
+        text.className = "text";
+        text.textContent = idea.message;
+
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        const select = document.createElement("select");
+        for (const [value, name] of Object.entries(STATUS_NAMES)) {
+          const opt = document.createElement("option");
+          opt.value = value;
+          opt.textContent = name;
+          if (value === idea.status) opt.selected = true;
+          select.appendChild(opt);
+        }
+        select.onchange = async () => {
+          const { error } = await db.from("ideas").update({ status: select.value }).eq("id", idea.id);
+          if (error) { alert("Couldn't change it: " + error.message); select.value = idea.status; return; }
+          idea.status = select.value;
+          refreshInboxCount();
+          if (inboxFilter !== "all") renderInbox();
+        };
+        const del = document.createElement("button");
+        del.className = "del";
+        del.textContent = "Delete";
+        del.onclick = async () => {
+          if (!confirm("Delete this idea?")) return;
+          const { error } = await db.from("ideas").delete().eq("id", idea.id);
+          if (error) { alert("Couldn't delete: " + error.message); return; }
+          allIdeas = allIdeas.filter((i) => i.id !== idea.id);
+          renderInbox();
+          refreshInboxCount();
+        };
+        meta.append(select, (idea.email || "someone") + " · " + niceDate(idea.created_at), del);
+        div.append(text, meta);
+        list.appendChild(div);
+      }
+    }
+
+    $("inboxBtn").onclick = openInbox;
+    $("inboxClose").onclick = () => $("inboxModal").classList.add("hidden");
+    $("inboxFilters").onclick = (e) => {
+      const f = e.target.dataset && e.target.dataset.f;
+      if (!f) return;
+      inboxFilter = f;
+      for (const b of $("inboxFilters").children) b.classList.toggle("active", b.dataset.f === f);
+      renderInbox();
+    };
+
+    // ---- Nova's brain: asks the "nova-chat" function on Supabase ----
+    // 🌐 button: search the web for the next message
+    let webSearchOn = false;
+    function setWebSearch(on) {
+      webSearchOn = on;
+      $("webBtn").classList.toggle("on", on);
+      $("webBtn").setAttribute("aria-pressed", on ? "true" : "false");
+      $("input").placeholder = on ? "Search the web with Nova AI..." : "Message Nova AI...";
+    }
+    $("webBtn").onclick = () => { setWebSearch(!webSearchOn); $("input").focus(); };
+
+    async function askNova(messages, image, search = false) {
+      const studio = IS_DESKTOP_APP && studioConnected;
+      const computer = HAS_COMPUTER;
+      const body = { messages, studio, computer, folder: computer ? novaFolder : null, search };
+      if (image) body.image = image;
+      const { data, error } = await db.functions.invoke("nova-chat", { body });
+      if (!error) return { ok: true, ...data };
+
+      // Read the error details the function sent back
+      let details = {};
+      try { details = await error.context.json(); } catch (_) {}
+      return { ok: false, ...details, error: details.error || error.message };
+    }
+
+    // ---- Sending a message ----
+    // (also used to send computer results and screenshots back to Nova)
+    let sending = false;
+
+    async function sendToNova(text, { image = null, typed = false, search = false } = {}) {
+      if (sending) return;
+      sending = true;
+      $("sendBtn").disabled = true;
+      const shownText = image ? text + "\n📸 (screenshot)" : text;
+
+      const userBubble = addBubble("user", shownText);
+      const thinking = addBubble("assistant", search ? "Nova is searching the web..." : "Nova is thinking...");
+      thinking.classList.add("thinking");
+
+      const result = await askNova([...currentMessages, { role: "user", content: text }], image, search);
+      thinking.remove();
+      sending = false;
+
+      // Out of messages → show the 30-minute timer
+      if (!result.ok && result.error === "limit") {
+        userBubble.remove();
+        if (typed) $("input").value = text; // give the text back so it isn't lost
+        showLock(result.locked_until);
+        return;
+      }
+
+      // Some other problem
+      if (!result.ok) {
+        userBubble.remove();
+        if (typed) $("input").value = text;
+        alert("Nova couldn't answer: " + result.error);
+        $("sendBtn").disabled = false;
+        return;
+      }
+      const textToSave = shownText;
+
+      // Success! First message in a new chat? Create the chat.
+      if (currentChatId === null) {
+        const title = text.length > 40 ? text.slice(0, 40) + "…" : text;
+        const { data, error } = await db.from("chats").insert({ title }).select().single();
+        if (error) {
+          alert("Couldn't create chat: " + error.message);
+          $("sendBtn").disabled = false;
+          return;
+        }
+        currentChatId = data.id;
+        chats.unshift(data);
+        $("chatTitle").textContent = data.title;
+        renderChatList();
+      }
+
+      addBubble("assistant", result.reply);
+      currentMessages.push({ role: "user", content: textToSave }, { role: "assistant", content: result.reply });
+      await saveMessage("user", textToSave);
+      await saveMessage("assistant", result.reply);
+
+      showRemaining(result.remaining);
+      if (result.locked_until) {
+        showLock(result.locked_until); // that was the last message of the batch
+      } else {
+        $("sendBtn").disabled = false;
+        $("input").focus();
+      }
+    }
+
+    $("sendForm").onsubmit = (e) => {
+      e.preventDefault();
+      const text = $("input").value.trim();
+      if (!text || sending) return;
+      $("input").value = "";
+      const search = webSearchOn;
+      setWebSearch(false); // the 🌐 button turns off after each message
+      sendToNova(text, { typed: true, search });
+    };
+
+    // Enter = send, Shift+Enter = new line
+    $("input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        $("sendForm").requestSubmit();
+      }
+    });
+
+    $("newChatBtn").onclick = startNewChat;
+    $("menuBtn").onclick = () => $("sidebar").classList.toggle("open");
+
+    // ====== When the page opens: already logged in? ======
+    db.auth.getSession().then(({ data }) => {
+      if (data.session) openApp(data.session.user);
+    });
+  </script>
+</body>
+</html>
