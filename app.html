@@ -169,6 +169,15 @@
     .studio-code b { display: block; font-size: 22px; letter-spacing: 3px; color: #fff; font-family: ui-monospace, Consolas, monospace; }
     .studio a { color: #8b9aff; font-size: 12px; }
 
+    /* ===== New computer app version banner ===== */
+    .update-bar {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px;
+      background: #2b3350; border-bottom: 1px solid #4a5a99; font-size: 14px;
+    }
+    .update-bar a { color: #fff; font-weight: 600; }
+    .update-bar button { margin-left: auto; border: none; background: transparent; color: #c8c9d4; cursor: pointer; font-size: 14px; }
+    #sidebar { overflow-y: auto; }
+
     /* ===== Ideas box + inbox ===== */
     .modal {
       position: fixed; inset: 0; z-index: 40; background: rgba(5, 6, 10, 0.78);
@@ -276,6 +285,14 @@
         <a href="NovaAI.lua" download="NovaAI.lua">Get the Studio plugin</a>
       </div>
 
+      <!-- Your computer (only shows in the computer app) -->
+      <div class="studio hidden" id="pcBox">
+        <div class="studio-title">💻 Your computer</div>
+        <div class="studio-status" id="pcFolder" style="word-break:break-all">No folder picked yet</div>
+        <button id="pcPickBtn">Pick a folder</button>
+        <button class="plain" id="pcShotBtn">📸 Show Nova my screen</button>
+      </div>
+
       <div class="side-bottom">
         <div class="side-links">
           <button id="ideaBtn">💡 Suggest an idea</button>
@@ -289,6 +306,11 @@
     </aside>
 
     <main id="main">
+      <div class="update-bar hidden" id="updateBar">
+        <span>✨ A new version of the Nova AI computer app is ready!</span>
+        <a href="https://github.com/sorrymygame123-coder/nova-ai/releases/latest/download/Nova-AI-Setup.exe">Download it</a>
+        <button id="updateClose" aria-label="Close">✕</button>
+      </div>
       <div class="topbar">
         <button id="menuBtn">☰</button>
         <span id="chatTitle">Nova AI</span>
@@ -457,6 +479,7 @@
       $("leftCount").textContent = "";
       $("webNotice").classList.add("hidden");
       stopStudio();
+      $("pcBox").classList.add("hidden");
       isAdmin = false;
       $("inboxBtn").classList.add("hidden");
       $("ideaModal").classList.add("hidden");
@@ -477,6 +500,8 @@
       $("userEmail").textContent = user.email;
       showWebNotice(); // every time someone logs in (or opens Nova logged in) on the web
       startStudio();   // computer app only
+      startComputer(); // computer app only
+      checkDesktopUpdate();
       checkAdmin();    // shows the Ideas inbox only for the owner
       if (location.hash === "#idea") openIdeas(); // came from "Suggest an idea" on the home page
       await loadChats();
@@ -630,12 +655,15 @@
     //  SHOWING NOVA'S ANSWERS (with code blocks)
     // =========================================================
     function renderAnswer(bubble, text) {
-      const fence = /```([\w+-]*)[^\n]*\n?([\s\S]*?)(```|$)/g;
+      const fence = /```([\w+-]*)([^\n]*)\n?([\s\S]*?)(```|$)/g;
       let last = 0;
       let match;
       while ((match = fence.exec(text)) !== null) {
         if (match.index > last) bubble.append(text.slice(last, match.index));
-        bubble.appendChild(makeCodeBlock(match[1].toLowerCase(), match[2].replace(/\n$/, "")));
+        const lang = match[1].toLowerCase();
+        const info = match[2].trim();
+        const code = match[3].replace(/\n$/, "");
+        bubble.appendChild(lang.startsWith("nova-") ? makeActionBlock(lang, info, code) : makeCodeBlock(lang, code));
         last = fence.lastIndex;
         if (match[0].length === 0) break;
       }
@@ -678,6 +706,167 @@
       }
       return wrap;
     }
+
+    // =========================================================
+    //  YOUR COMPUTER (computer app only)
+    //  Every change pops up an "Allow?" box from the computer app itself.
+    // =========================================================
+    const PC = IS_DESKTOP_APP ? window.novaDesktop.computer : null;
+    const HAS_COMPUTER = !!PC;
+    let novaFolder = null;
+    const MAX_RESULT = 12000;
+
+    const ACTIONS = {
+      "nova-list":       { icon: "📂", label: (t) => "Let Nova look at " + (t || "your Nova folder"), sendsBack: true },
+      "nova-read":       { icon: "📄", label: (t) => "Let Nova read " + t, sendsBack: true },
+      "nova-file":       { icon: "💾", label: (t) => "Save " + t, sendsBack: false },
+      "nova-open":       { icon: "🌐", label: (t) => "Open " + t, sendsBack: false },
+      "nova-screenshot": { icon: "📸", label: () => "Show Nova my screen", sendsBack: true },
+      "nova-run":        { icon: "⚡", label: () => "Run this command", sendsBack: true },
+    };
+
+    function makeActionBlock(lang, info, code) {
+      const action = ACTIONS[lang];
+      if (!action) return makeCodeBlock(lang, code);
+
+      // What the action is about: a path, a website, a command...
+      const target = lang === "nova-file" ? info : code.trim().split("\n")[0].trim();
+      const wrap = document.createElement("div");
+      wrap.className = "code-wrap";
+
+      const head = document.createElement("div");
+      head.className = "code-head";
+      const label = document.createElement("span");
+      label.textContent = "💻 Computer · " + lang.replace("nova-", "");
+      head.appendChild(label);
+      wrap.appendChild(head);
+
+      // Show what will happen (file content or command)
+      if (lang === "nova-file" || lang === "nova-run") {
+        const pre = document.createElement("pre");
+        pre.textContent = lang === "nova-file" ? code : code.trim();
+        wrap.appendChild(pre);
+      }
+
+      const row = document.createElement("div");
+      row.className = "run-row";
+      const result = document.createElement("div");
+      result.className = "run-result";
+
+      if (!HAS_COMPUTER) {
+        result.textContent = IS_DESKTOP_APP
+          ? "Update the Nova AI computer app to use this."
+          : "This only works in the Nova AI computer app.";
+        row.appendChild(result);
+        wrap.appendChild(row);
+        return wrap;
+      }
+
+      const btn = document.createElement("button");
+      btn.className = "run-btn";
+      btn.textContent = action.icon + " " + action.label(lang === "nova-run" ? "" : target);
+      btn.onclick = () => runComputerAction(lang, target, code, btn, result);
+      row.append(btn, result);
+      wrap.appendChild(row);
+      return wrap;
+    }
+
+    async function runComputerAction(lang, target, code, btn, result) {
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Waiting for you to click Allow...";
+      result.className = "run-result";
+      result.textContent = "";
+
+      let res;
+      try {
+        if (lang === "nova-list") res = await PC.list(target);
+        else if (lang === "nova-read") res = await PC.read(target);
+        else if (lang === "nova-file") res = await PC.write(target, code);
+        else if (lang === "nova-open") res = await PC.open(target);
+        else if (lang === "nova-screenshot") res = await PC.screenshot();
+        else if (lang === "nova-run") res = await PC.run(code.trim());
+      } catch (e) {
+        res = { ok: false, error: String(e && e.message ? e.message : e) };
+      }
+
+      btn.disabled = false;
+      btn.textContent = oldText;
+
+      if (!res || !res.ok) {
+        result.className = "run-result err";
+        result.textContent = "❌ " + ((res && res.error) || "Something went wrong.");
+        return;
+      }
+
+      result.className = "run-result ok";
+      if (lang === "nova-file" || lang === "nova-open") {
+        result.textContent = "✅ " + res.result;
+        return;
+      }
+
+      // Send the result back to Nova so it can keep going
+      if (lang === "nova-screenshot") {
+        result.textContent = "✅ Screenshot sent to Nova.";
+        sendToNova("Here is a screenshot of my screen. What do you see?", { image: res.result });
+        return;
+      }
+      let out = String(res.result);
+      if (out.length > MAX_RESULT) out = out.slice(0, MAX_RESULT) + "\n...(cut off, too long)";
+      result.textContent = "✅ Sent the result to Nova.";
+      const what = lang === "nova-run" ? "the command" : lang.replace("nova-", "") + " " + (target || "(Nova folder)");
+      sendToNova("🖥️ Result of " + what + ":\n```\n" + out + "\n```");
+    }
+
+    async function startComputer() {
+      if (!IS_DESKTOP_APP) return;
+      $("pcBox").classList.remove("hidden");
+      if (!HAS_COMPUTER) {
+        $("pcFolder").textContent = "Update the computer app to connect your computer.";
+        $("pcPickBtn").classList.add("hidden");
+        $("pcShotBtn").classList.add("hidden");
+        return;
+      }
+      const res = await PC.getFolder();
+      showFolder(res && res.ok ? res.result : null);
+    }
+
+    function showFolder(folder) {
+      novaFolder = folder;
+      $("pcFolder").textContent = folder ? "📁 " + folder : "No folder picked yet";
+      $("pcPickBtn").textContent = folder ? "Change folder" : "Pick a folder";
+    }
+
+    $("pcPickBtn").onclick = async () => {
+      const res = await PC.pickFolder();
+      if (res && res.ok) showFolder(res.result);
+    };
+
+    $("pcShotBtn").onclick = async () => {
+      const res = await PC.screenshot();
+      if (!res || !res.ok) {
+        if (res && res.error && res.error !== "You didn't allow it.") alert(res.error);
+        return;
+      }
+      $("sidebar").classList.remove("open");
+      sendToNova("Here is a screenshot of my screen. What do you see?", { image: res.result });
+    };
+
+    // ---- "New version of the computer app" banner ----
+    const LATEST_DESKTOP_VERSION = "1.1.0"; // change this when you build a new computer app version
+    function isOlder(a, b) {
+      const pa = String(a).split(".").map(Number), pb = String(b).split(".").map(Number);
+      for (let i = 0; i < 3; i++) {
+        if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) < (pb[i] || 0);
+      }
+      return false;
+    }
+    function checkDesktopUpdate() {
+      if (IS_DESKTOP_APP && isOlder(window.novaDesktop.version || "1.0.0", LATEST_DESKTOP_VERSION)) {
+        $("updateBar").classList.remove("hidden");
+      }
+    }
+    $("updateClose").onclick = () => $("updateBar").classList.add("hidden");
 
     // =========================================================
     //  ROBLOX STUDIO CONNECTION (computer app only)
@@ -932,9 +1121,12 @@
     };
 
     // ---- Nova's brain: asks the "nova-chat" function on Supabase ----
-    async function askNova(messages) {
+    async function askNova(messages, image) {
       const studio = IS_DESKTOP_APP && studioConnected;
-      const { data, error } = await db.functions.invoke("nova-chat", { body: { messages, studio } });
+      const computer = HAS_COMPUTER;
+      const body = { messages, studio, computer, folder: computer ? novaFolder : null };
+      if (image) body.image = image;
+      const { data, error } = await db.functions.invoke("nova-chat", { body });
       if (!error) return { ok: true, ...data };
 
       // Read the error details the function sent back
@@ -944,24 +1136,27 @@
     }
 
     // ---- Sending a message ----
-    $("sendForm").onsubmit = async (e) => {
-      e.preventDefault();
-      const text = $("input").value.trim();
-      if (!text) return;
-      $("input").value = "";
-      $("sendBtn").disabled = true;
+    // (also used to send computer results and screenshots back to Nova)
+    let sending = false;
 
-      const userBubble = addBubble("user", text);
+    async function sendToNova(text, { image = null, typed = false } = {}) {
+      if (sending) return;
+      sending = true;
+      $("sendBtn").disabled = true;
+      const shownText = image ? text + "\n📸 (screenshot)" : text;
+
+      const userBubble = addBubble("user", shownText);
       const thinking = addBubble("assistant", "Nova is thinking...");
       thinking.classList.add("thinking");
 
-      const result = await askNova([...currentMessages, { role: "user", content: text }]);
+      const result = await askNova([...currentMessages, { role: "user", content: text }], image);
       thinking.remove();
+      sending = false;
 
       // Out of messages → show the 30-minute timer
       if (!result.ok && result.error === "limit") {
         userBubble.remove();
-        $("input").value = text; // give the text back so it isn't lost
+        if (typed) $("input").value = text; // give the text back so it isn't lost
         showLock(result.locked_until);
         return;
       }
@@ -969,11 +1164,12 @@
       // Some other problem
       if (!result.ok) {
         userBubble.remove();
-        $("input").value = text;
+        if (typed) $("input").value = text;
         alert("Nova couldn't answer: " + result.error);
         $("sendBtn").disabled = false;
         return;
       }
+      const textToSave = shownText;
 
       // Success! First message in a new chat? Create the chat.
       if (currentChatId === null) {
@@ -991,8 +1187,8 @@
       }
 
       addBubble("assistant", result.reply);
-      currentMessages.push({ role: "user", content: text }, { role: "assistant", content: result.reply });
-      await saveMessage("user", text);
+      currentMessages.push({ role: "user", content: textToSave }, { role: "assistant", content: result.reply });
+      await saveMessage("user", textToSave);
       await saveMessage("assistant", result.reply);
 
       showRemaining(result.remaining);
@@ -1002,6 +1198,14 @@
         $("sendBtn").disabled = false;
         $("input").focus();
       }
+    }
+
+    $("sendForm").onsubmit = (e) => {
+      e.preventDefault();
+      const text = $("input").value.trim();
+      if (!text || sending) return;
+      $("input").value = "";
+      sendToNova(text, { typed: true });
     };
 
     // Enter = send, Shift+Enter = new line
