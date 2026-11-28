@@ -128,6 +128,29 @@
       background: #0f1117; font-size: 20px; cursor: pointer; filter: grayscale(1); opacity: 0.6;
     }
     .web-btn.on { border-color: #6b7cff; background: #2b3350; filter: none; opacity: 1; }
+    @media (max-width: 520px) { .web-btn { width: 40px; font-size: 17px; } }
+
+    /* ===== Multi-task: task list, Do all, auto mode ===== */
+    .task-card { margin: 10px 0; border: 1px solid #2a2e3b; border-radius: 10px; padding: 10px 12px; background: #0f1117; white-space: normal; }
+    .task-head { display: flex; justify-content: space-between; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+    .task-bar { height: 6px; border-radius: 3px; background: #2a2e3b; overflow: hidden; margin-bottom: 8px; }
+    .task-bar > div { height: 100%; background: #4ade80; transition: width 0.3s; }
+    .task-card ul, .task-list { list-style: none; margin: 0; padding: 0; }
+    .task-card li, .task-list li { padding: 3px 0; font-size: 14px; }
+    .task-card li.done, .task-list li.done { color: #9a9cab; text-decoration: line-through; }
+    .task-panel { max-width: 760px; margin: 0 auto 8px; border: 1px solid #2a2e3b; border-radius: 10px; background: #1a1d27; }
+    .task-summary { width: 100%; text-align: left; background: none; border: none; color: #e8e8ee; padding: 8px 12px; font-size: 14px; cursor: pointer; }
+    .task-list { padding: 0 12px 8px; max-height: 160px; overflow-y: auto; }
+    .auto-bar {
+      max-width: 760px; margin: 0 auto 8px; padding: 8px 12px; border-radius: 10px;
+      background: #1f2a24; border: 1px solid #2f6b46; color: #c8f5d6; font-size: 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .auto-bar button { border: 1px solid #2f6b46; background: #0f1117; color: #e8e8ee; border-radius: 8px; padding: 4px 12px; cursor: pointer; }
+    .doall-row { margin-top: 10px; white-space: normal; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .doall-row button { border: none; border-radius: 8px; background: #6b7cff; color: #fff; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+    .doall-row button:disabled { opacity: 0.6; cursor: wait; }
+    .doall-row span { font-size: 13px; color: #9a9cab; }
 
     .side-links { display: flex; gap: 12px; margin-bottom: 10px; }
     .side-links a { color: #8b9aff; text-decoration: none; font-size: 13px; }
@@ -323,9 +346,15 @@
       </div>
       <div id="messages"><div class="inner" id="messagesInner"></div></div>
       <div class="composer">
+        <div class="task-panel hidden" id="taskPanel">
+          <button type="button" class="task-summary" id="taskSummary"></button>
+          <ul class="task-list hidden" id="taskList"></ul>
+        </div>
+        <div class="auto-bar hidden" id="autoBar"><span id="autoText"></span><button type="button" id="autoStop">Stop</button></div>
         <div class="limit-note hidden" id="limitNote"></div>
         <form id="sendForm">
           <button type="button" class="web-btn" id="webBtn" title="Search the web for this message" aria-pressed="false">🌐</button>
+          <button type="button" class="web-btn" id="autoBtn" title="Auto mode: Nova does every step by itself" aria-pressed="false">🤖</button>
           <textarea id="input" placeholder="Message Nova AI..." required></textarea>
           <button class="send" id="sendBtn" type="submit">Send</button>
         </form>
@@ -480,6 +509,12 @@
       currentMessages = [];
       clearInterval(lockTimer);
       $("limitNote").classList.add("hidden");
+      isLocked = false;
+      busyChats.clear();
+      unreadChats.clear();
+      autoSteps.clear();
+      setAuto(false);
+      $("taskPanel").classList.add("hidden");
       $("sendBtn").disabled = false;
       $("input").disabled = false;
       $("leftCount").textContent = "";
@@ -534,7 +569,8 @@
     function showLock(lockedUntil) {
       const until = new Date(lockedUntil);
       $("limitNote").classList.remove("hidden");
-      $("sendBtn").disabled = true;
+      isLocked = true;
+      updateSendState();
       $("input").disabled = true;
       $("leftCount").textContent = "0 messages left";
       clearInterval(lockTimer);
@@ -544,7 +580,8 @@
         if (ms <= 0) {
           clearInterval(lockTimer);
           $("limitNote").classList.add("hidden");
-          $("sendBtn").disabled = false;
+          isLocked = false;
+          updateSendState();
           $("input").disabled = false;
           $("leftCount").textContent = "New messages ready! ✨";
           return;
@@ -582,7 +619,9 @@
 
         const title = document.createElement("span");
         title.className = "title";
-        title.textContent = chat.title;
+        // ⏳ = Nova is still answering there, ✨ = new answer you haven't seen
+        const mark = busyChats.has(chat.id) ? "⏳ " : unreadChats.has(chat.id) ? "✨ " : "";
+        title.textContent = mark + chat.title;
 
         const del = document.createElement("button");
         del.className = "del";
@@ -597,18 +636,27 @@
     }
 
     function startNewChat() {
+      openToken++;
       currentChatId = null;
       currentMessages = [];
       $("chatTitle").textContent = "New chat";
       $("messagesInner").innerHTML =
         '<div class="empty"><h2>Hi, I\'m Nova AI ✨</h2><p>Ask me anything to start a chat.</p></div>';
       renderChatList();
+      updateSendState();
+      updateTaskPanel();
       $("sidebar").classList.remove("open");
       $("input").focus();
     }
 
+    let openToken = 0; // stops old chats from showing up if you click chats quickly
     async function openChat(chatId) {
+      const token = ++openToken;
       currentChatId = chatId;
+      unreadChats.delete(chatId);
+      currentMessages = [];
+      updateSendState();
+      updateTaskPanel();
       const chat = chats.find((c) => c.id === chatId);
       $("chatTitle").textContent = chat ? chat.title : "Chat";
       renderChatList();
@@ -620,12 +668,15 @@
         .select("role, content, created_at")
         .eq("chat_id", chatId)
         .order("created_at", { ascending: true });
+      if (token !== openToken) return; // you already clicked another chat
       if (error) {
         alert("Couldn't load messages: " + error.message);
         return;
       }
       currentMessages = data.map((m) => ({ role: m.role, content: m.content }));
       for (const m of data) addBubble(m.role, m.content);
+      renderThinking();
+      updateTaskPanel();
     }
 
     async function deleteChat(chatId) {
@@ -645,22 +696,34 @@
       if (empty) empty.remove();
       const b = document.createElement("div");
       b.className = "bubble " + role;
-      if (role === "assistant") renderAnswer(b, text);
+      if (role === "assistant") renderAnswer(b, text, currentChatId);
       else b.textContent = text;
-      $("messagesInner").appendChild(b);
+      // Keep the "Nova is thinking..." bubble at the bottom
+      const thinking = $("messagesInner").querySelector(".bubble.thinking");
+      if (thinking) $("messagesInner").insertBefore(b, thinking);
+      else $("messagesInner").appendChild(b);
       $("messages").scrollTop = $("messages").scrollHeight;
       return b;
     }
 
-    async function saveMessage(role, content) {
-      const { error } = await db.from("messages").insert({ chat_id: currentChatId, role, content });
-      if (error) alert("Couldn't save message: " + error.message);
+    // Saves a message to a chat and returns its id
+    async function saveMessage(chatId, role, content) {
+      const { data, error } = await db.from("messages").insert({ chat_id: chatId, role, content }).select("id").single();
+      if (error) { alert("Couldn't save message: " + error.message); return null; }
+      return data.id;
+    }
+
+    async function loadHistory(chatId) {
+      const { data } = await db.from("messages").select("role, content")
+        .eq("chat_id", chatId).order("created_at", { ascending: true });
+      return (data || []).map((m) => ({ role: m.role, content: m.content }));
     }
 
     // =========================================================
-    //  SHOWING NOVA'S ANSWERS (with code blocks)
+    //  SHOWING NOVA'S ANSWERS (code blocks, actions, task lists)
     // =========================================================
-    function renderAnswer(bubble, text) {
+    function renderAnswer(bubble, text, chatId) {
+      bubble._actions = []; // everything in this answer that "Do all" can run
       const fence = /```([\w+-]*)([^\n]*)\n?([\s\S]*?)(```|$)/g;
       let last = 0;
       let match;
@@ -669,14 +732,119 @@
         const lang = match[1].toLowerCase();
         const info = match[2].trim();
         const code = match[3].replace(/\n$/, "");
-        bubble.appendChild(lang.startsWith("nova-") ? makeActionBlock(lang, info, code) : makeCodeBlock(lang, code));
+        if (lang === "nova-tasks") bubble.appendChild(makeTaskCard(code));
+        else if (lang.startsWith("nova-")) bubble.appendChild(makeActionBlock(lang, info, code, bubble._actions, chatId));
+        else bubble.appendChild(makeCodeBlock(lang, code, bubble._actions));
         last = fence.lastIndex;
         if (match[0].length === 0) break;
       }
       if (last < text.length) bubble.append(text.slice(last));
+      if (bubble._actions.length >= 2) bubble.appendChild(makeDoAllRow(bubble, chatId));
     }
 
-    function makeCodeBlock(lang, code) {
+    // ---- ⚡ Do all: run every action in one answer, in order ----
+    function makeDoAllRow(bubble, chatId) {
+      const row = document.createElement("div");
+      row.className = "doall-row";
+      const btn = document.createElement("button");
+      btn.className = "run-btn doall";
+      const n = bubble._actions.length;
+      btn.textContent = "⚡ Do all " + n + " steps";
+      const status = document.createElement("div");
+      status.className = "run-result";
+      btn.onclick = async () => {
+        btn.disabled = true;
+        const r = await runAllActions(bubble, (i) => (btn.textContent = "⚡ Doing step " + i + " of " + n + "..."));
+        btn.disabled = false;
+        btn.textContent = "⚡ Do all again";
+        const okCount = r.oks.filter(Boolean).length;
+        status.className = "run-result " + (okCount === n ? "ok" : "err");
+        status.textContent = okCount === n ? "✅ All " + n + " steps done!" : "Done " + okCount + " of " + n + " steps.";
+        // Some results Nova needs to see (files it read, command output, screenshot)
+        if (r.anySendBack) {
+          sendToNova("⚡ Results of all steps:\n" + r.texts.map((t, i) => i + 1 + ". " + t).join("\n"), { chatId, image: r.image });
+        }
+      };
+      row.append(btn, status);
+      return row;
+    }
+
+    async function runAllActions(bubble, onStep) {
+      const texts = [], oks = [];
+      let image = null, anySendBack = false;
+      for (let i = 0; i < bubble._actions.length; i++) {
+        if (onStep) onStep(i + 1);
+        let r;
+        try { r = await bubble._actions[i](); } catch (e) { r = { ok: false, text: "❌ " + e } }
+        if (!r) r = { ok: false, text: "❌ Skipped" };
+        texts.push(r.text);
+        oks.push(!!r.ok);
+        if (r.image) image = r.image;
+        if (r.sendBack) anySendBack = true;
+      }
+      return { texts, oks, image, anySendBack };
+    }
+
+    // ---- 📋 Task lists ----
+    function parseTasks(code) {
+      return String(code).split("\n")
+        .map((line) => line.match(/^\s*(?:[-*]|\d+[.)])?\s*\[( |x|X)\]\s*(.+)$/))
+        .filter(Boolean)
+        .map((m) => ({ done: m[1].toLowerCase() === "x", text: m[2].trim() }));
+    }
+
+    function fillTaskList(ul, tasks) {
+      ul.innerHTML = "";
+      for (const t of tasks) {
+        const li = document.createElement("li");
+        li.className = t.done ? "done" : "";
+        li.textContent = (t.done ? "✅ " : "⬜ ") + t.text;
+        ul.appendChild(li);
+      }
+    }
+
+    function makeTaskCard(code) {
+      const tasks = parseTasks(code);
+      const card = document.createElement("div");
+      card.className = "task-card";
+      const done = tasks.filter((t) => t.done).length;
+      const head = document.createElement("div");
+      head.className = "task-head";
+      head.textContent = "📋 Tasks · " + done + "/" + tasks.length + " done";
+      const bar = document.createElement("div");
+      bar.className = "task-bar";
+      const fill = document.createElement("div");
+      fill.style.width = (tasks.length ? Math.round((done / tasks.length) * 100) : 0) + "%";
+      bar.appendChild(fill);
+      const ul = document.createElement("ul");
+      fillTaskList(ul, tasks);
+      card.append(head, bar, ul);
+      return card;
+    }
+
+    function tasksIn(text) {
+      const blocks = [...String(text).matchAll(/```nova-tasks[^\n]*\n([\s\S]*?)(```|$)/g)];
+      return blocks.length ? parseTasks(blocks[blocks.length - 1][1]) : null;
+    }
+
+    // The newest task list in the open chat, pinned above the message box
+    function updateTaskPanel() {
+      let tasks = null;
+      for (let i = currentMessages.length - 1; i >= 0 && !tasks; i--) {
+        if (currentMessages[i].role === "assistant") tasks = tasksIn(currentMessages[i].content);
+      }
+      if (!tasks || tasks.length === 0) { $("taskPanel").classList.add("hidden"); return; }
+      const done = tasks.filter((t) => t.done).length;
+      const next = tasks.find((t) => !t.done);
+      $("taskSummary").textContent = next
+        ? "📋 " + done + "/" + tasks.length + " done · Next: " + next.text
+        : "✅ All " + tasks.length + " tasks done!";
+      fillTaskList($("taskList"), tasks);
+      $("taskPanel").classList.remove("hidden");
+    }
+    $("taskSummary").onclick = () => $("taskList").classList.toggle("hidden");
+
+    function makeCodeBlock(lang, code, actions) {
       const wrap = document.createElement("div");
       wrap.className = "code-wrap";
 
@@ -706,7 +874,9 @@
         btn.textContent = "▶ Run in Roblox Studio";
         const result = document.createElement("div");
         result.className = "run-result";
-        btn.onclick = () => runInStudio(code, btn, result);
+        const run = () => runInStudio(code, btn, result);
+        btn.onclick = run;
+        if (actions) actions.push(run);
         row.append(btn, result);
         wrap.appendChild(row);
       }
@@ -731,7 +901,7 @@
       "nova-run":        { icon: "⚡", label: () => "Run this command", sendsBack: true },
     };
 
-    function makeActionBlock(lang, info, code) {
+    function makeActionBlock(lang, info, code, actions, chatId) {
       const action = ACTIONS[lang];
       if (!action) return makeCodeBlock(lang, code);
 
@@ -781,16 +951,25 @@
       const btn = document.createElement("button");
       btn.className = "run-btn";
       btn.textContent = action.icon + " " + action.label(lang === "nova-run" ? "" : target || "file");
-      btn.onclick = () => {
+      const run = async () => {
         // Still no file name → ask the user
         if (lang === "nova-file" && !target) {
           const name = prompt("What should the file be called? (for example: notes.txt or scripts/Spin.lua)");
-          if (!name || !name.trim()) return;
+          if (!name || !name.trim()) return { ok: false, text: "Save file: ❌ skipped (no file name)" };
           target = name.trim();
           btn.textContent = action.icon + " " + action.label(target);
         }
-        runComputerAction(lang, target, code, btn, result);
+        return runComputerAction(lang, target, code, btn, result);
       };
+      btn.onclick = async () => {
+        const r = await run();
+        // Results Nova needs to see get sent back so it can keep going
+        if (r.ok && r.sendBack) {
+          if (r.image) sendToNova("Here is a screenshot of my screen. What do you see?", { chatId, image: r.image });
+          else sendToNova("🖥️ Result — " + r.text, { chatId });
+        }
+      };
+      if (actions) actions.push(run);
       row.append(btn, result);
       wrap.appendChild(row);
       return wrap;
@@ -825,29 +1004,37 @@
       btn.disabled = false;
       btn.textContent = oldText;
 
+      // A short name for this step, used in results sent to Nova
+      const what = {
+        "nova-list": "Files in " + (target || "the Nova folder"),
+        "nova-read": "File " + target,
+        "nova-file": "Save " + target,
+        "nova-open": "Open " + target,
+        "nova-screenshot": "Screenshot",
+        "nova-run": "Command: " + code.trim().split("\n")[0].slice(0, 80),
+      }[lang];
+      const sendsBack = ACTIONS[lang].sendsBack;
+
       if (!res || !res.ok) {
+        const err = (res && res.error) || "Something went wrong.";
         result.className = "run-result err";
-        result.textContent = "❌ " + ((res && res.error) || "Something went wrong.");
-        return;
+        result.textContent = "❌ " + err;
+        return { ok: false, text: what + ": ❌ " + err, sendBack: false };
       }
 
       result.className = "run-result ok";
       if (lang === "nova-file" || lang === "nova-open") {
         result.textContent = "✅ " + res.result;
-        return;
+        return { ok: true, text: what + ": ✅ " + res.result, sendBack: false };
       }
-
-      // Send the result back to Nova so it can keep going
       if (lang === "nova-screenshot") {
-        result.textContent = "✅ Screenshot sent to Nova.";
-        sendToNova("Here is a screenshot of my screen. What do you see?", { image: res.result });
-        return;
+        result.textContent = "✅ Screenshot taken.";
+        return { ok: true, text: what + ": ✅ (attached)", image: res.result, sendBack: sendsBack };
       }
       let out = String(res.result);
       if (out.length > MAX_RESULT) out = out.slice(0, MAX_RESULT) + "\n...(cut off, too long)";
-      result.textContent = "✅ Sent the result to Nova.";
-      const what = lang === "nova-run" ? "the command" : lang.replace("nova-", "") + " " + (target || "(Nova folder)");
-      sendToNova("🖥️ Result of " + what + ":\n```\n" + out + "\n```");
+      result.textContent = "✅ Done. Nova will see the result.";
+      return { ok: true, text: what + ":\n```\n" + out + "\n```", sendBack: sendsBack };
     }
 
     async function startComputer() {
@@ -957,10 +1144,11 @@
     };
 
     async function runInStudio(code, btn, result) {
+      const STEP = "Run in Roblox Studio";
       if (!studioConnected) {
         result.className = "run-result err";
         result.textContent = "Roblox Studio isn't connected. Use \"Connect Roblox Studio\" in the sidebar first.";
-        return;
+        return { ok: false, text: STEP + ": ❌ Roblox Studio isn't connected" };
       }
       btn.disabled = true;
       btn.textContent = "Sending to Studio...";
@@ -973,7 +1161,7 @@
         btn.textContent = "▶ Run in Roblox Studio";
         result.className = "run-result err";
         result.textContent = "Couldn't send: " + error.message;
-        return;
+        return { ok: false, text: STEP + ": ❌ " + error.message };
       }
 
       // Wait for Studio to run it (up to 60 seconds)
@@ -987,13 +1175,17 @@
           btn.textContent = "▶ Run again";
           result.className = "run-result " + (row.status === "done" ? "ok" : "err");
           result.textContent = (row.status === "done" ? "✅ Done in Studio! (Ctrl+Z in Studio undoes it)\n" : "❌ Studio had a problem:\n") + (row.output || "");
-          return;
+          const out = String(row.output || "").slice(0, 3000);
+          return row.status === "done"
+            ? { ok: true, text: STEP + ": ✅ done" + (out ? "\n```\n" + out + "\n```" : "") }
+            : { ok: false, text: STEP + ": ❌ error\n```\n" + out + "\n```" };
         }
       }
       btn.disabled = false;
       btn.textContent = "▶ Run in Roblox Studio";
       result.className = "run-result err";
       result.textContent = "Studio didn't answer. Is Roblox Studio open with the Nova AI plugin connected?";
+      return { ok: false, text: STEP + ": ❌ Studio didn't answer" };
     }
 
     // =========================================================
@@ -1177,80 +1369,199 @@
       return { ok: false, ...details, error: details.error || error.message };
     }
 
-    // ---- Sending a message ----
-    // (also used to send computer results and screenshots back to Nova)
-    let sending = false;
+    // =========================================================
+    //  SENDING MESSAGES — many chats can think at the same time
+    // =========================================================
+    const busyChats = new Map(); // chatId → "Nova is thinking..." (chats waiting for an answer)
+    const unreadChats = new Set(); // chats with a new answer you haven't seen yet
+    let isLocked = false;        // out of messages (30-minute wait)
 
-    async function sendToNova(text, { image = null, typed = false, search = false } = {}) {
-      if (sending) return;
-      sending = true;
-      $("sendBtn").disabled = true;
+    function updateSendState() {
+      $("sendBtn").disabled = isLocked || busyChats.has(currentChatId);
+    }
+
+    function renderThinking() {
+      const old = $("messagesInner").querySelector(".bubble.thinking");
+      if (old) old.remove();
+      const label = currentChatId && busyChats.get(currentChatId);
+      if (!label) return;
+      const b = document.createElement("div");
+      b.className = "bubble assistant thinking";
+      b.textContent = label;
+      $("messagesInner").appendChild(b);
+      $("messages").scrollTop = $("messages").scrollHeight;
+    }
+
+    // Sends a message to Nova in a chat (also used for results, screenshots and auto mode)
+    async function sendToNova(text, { image = null, typed = false, search = false, chatId, auto = false } = {}) {
+      if (chatId === undefined) chatId = currentChatId;
+      if (chatId && busyChats.has(chatId)) return null;
       const shownText = image ? text + "\n📸 (screenshot)" : text;
+      let createdNew = false;
 
-      const userBubble = addBubble("user", shownText);
-      const thinking = addBubble("assistant", search ? "Nova is searching the web..." : "Nova is thinking...");
-      thinking.classList.add("thinking");
-
-      const result = await askNova([...currentMessages, { role: "user", content: text }], image, search);
-      thinking.remove();
-      sending = false;
-
-      // Out of messages → show the 30-minute timer
-      if (!result.ok && result.error === "limit") {
-        userBubble.remove();
-        if (typed) $("input").value = text; // give the text back so it isn't lost
-        showLock(result.locked_until);
-        return;
-      }
-
-      // Some other problem
-      if (!result.ok) {
-        userBubble.remove();
-        if (typed) $("input").value = text;
-        alert("Nova couldn't answer: " + result.error);
-        $("sendBtn").disabled = false;
-        return;
-      }
-      const textToSave = shownText;
-
-      // Success! First message in a new chat? Create the chat.
-      if (currentChatId === null) {
+      // New chat? Create it first, so it keeps working even if you switch to another chat
+      if (!chatId) {
         const title = text.length > 40 ? text.slice(0, 40) + "…" : text;
         const { data, error } = await db.from("chats").insert({ title }).select().single();
         if (error) {
           alert("Couldn't create chat: " + error.message);
-          $("sendBtn").disabled = false;
-          return;
+          if (typed) $("input").value = text;
+          return null;
         }
-        currentChatId = data.id;
+        chatId = data.id;
+        createdNew = true;
         chats.unshift(data);
-        $("chatTitle").textContent = data.title;
+        if (currentChatId === null) {
+          currentChatId = chatId;
+          currentMessages = [];
+          $("chatTitle").textContent = data.title;
+        }
+      }
+      if (typed) autoSteps.delete(chatId); // you typed something → auto mode starts counting again
+      const isOpen = () => currentChatId === chatId;
+
+      const history = isOpen() ? [...currentMessages] : await loadHistory(chatId);
+      const userRowId = await saveMessage(chatId, "user", shownText);
+      const userMsg = { role: "user", content: shownText };
+      let userBubble = null;
+      if (isOpen()) {
+        userBubble = addBubble("user", shownText);
+        currentMessages.push(userMsg);
+      }
+
+      busyChats.set(chatId, search ? "Nova is searching the web..." : "Nova is thinking...");
+      renderChatList();
+      renderThinking();
+      updateSendState();
+
+      const result = await askNova([...history, { role: "user", content: text }], image, search);
+      busyChats.delete(chatId);
+
+      // Didn't work → undo the message
+      if (!result.ok) {
+        if (userRowId) await db.from("messages").delete().eq("id", userRowId);
+        const shownHere = !!(userBubble && userBubble.isConnected);
+        if (userBubble) userBubble.remove();
+        currentMessages = currentMessages.filter((m) => m !== userMsg);
+        // you came back to this chat while Nova was thinking → reload it so the failed message disappears
+        if (isOpen() && !createdNew && !shownHere) openChat(chatId);
+        if (typed && isOpen()) $("input").value = text; // give the text back so it isn't lost
+        if (createdNew) {
+          await db.from("chats").delete().eq("id", chatId);
+          chats = chats.filter((c) => c.id !== chatId);
+          if (isOpen()) { currentChatId = null; $("chatTitle").textContent = "New chat"; }
+        }
         renderChatList();
+        renderThinking();
+        updateSendState();
+        if (result.error === "limit") showLock(result.locked_until);
+        else alert("Nova couldn't answer: " + result.error);
+        return null;
       }
 
-      addBubble("assistant", result.reply);
-      currentMessages.push({ role: "user", content: textToSave }, { role: "assistant", content: result.reply });
-      await saveMessage("user", textToSave);
-      await saveMessage("assistant", result.reply);
-
-      showRemaining(result.remaining);
-      if (result.locked_until) {
-        showLock(result.locked_until); // that was the last message of the batch
+      await saveMessage(chatId, "assistant", result.reply);
+      let bubble = null;
+      if (isOpen()) {
+        renderThinking();
+        bubble = addBubble("assistant", result.reply);
+        currentMessages.push({ role: "assistant", content: result.reply });
+        updateTaskPanel();
       } else {
-        $("sendBtn").disabled = false;
-        $("input").focus();
+        unreadChats.add(chatId); // shows ✨ in the chat list
       }
+      renderChatList();
+      showRemaining(result.remaining);
+      if (result.locked_until) showLock(result.locked_until); // that was the last message of the batch
+      updateSendState();
+      if (isOpen() && !auto) $("input").focus();
+
+      if (bubble) scheduleAuto(chatId, bubble, result.reply);
+      return result;
     }
 
     $("sendForm").onsubmit = (e) => {
       e.preventDefault();
       const text = $("input").value.trim();
-      if (!text || sending) return;
+      if (!text || $("sendBtn").disabled) return;
       $("input").value = "";
       const search = webSearchOn;
       setWebSearch(false); // the 🌐 button turns off after each message
       sendToNova(text, { typed: true, search });
     };
+
+    // =========================================================
+    //  🤖 AUTO MODE — Nova keeps going by itself
+    // =========================================================
+    const AUTO_MAX = 15;          // most steps in a row before Nova stops and asks
+    let autoOn = false;
+    let autoStopRequested = false;
+    let autoChat = null;          // the chat auto mode is working in
+    const autoSteps = new Map();  // chatId → steps done in a row
+
+    function setAuto(on) {
+      autoOn = on;
+      $("autoBtn").classList.toggle("on", on);
+      $("autoBtn").setAttribute("aria-pressed", on ? "true" : "false");
+      if (!on) { autoStopRequested = true; hideAutoBar(); }
+      else autoStopRequested = false;
+    }
+    $("autoBtn").onclick = () => setAuto(!autoOn);
+
+    function showAutoBar(text, canStop = true) {
+      $("autoText").textContent = text;
+      $("autoStop").classList.toggle("hidden", !canStop);
+      $("autoBar").classList.remove("hidden");
+    }
+    function hideAutoBar() { $("autoBar").classList.add("hidden"); }
+    $("autoStop").onclick = () => {
+      autoStopRequested = true;
+      showAutoBar("🤖 Stopping after this step...", false);
+    };
+
+    function scheduleAuto(chatId, bubble, reply) {
+      if (!autoOn) return;
+      setTimeout(() => autoContinue(chatId, bubble, reply), 400);
+    }
+
+    function stopAuto(message) {
+      autoChat = null;
+      autoStopRequested = false;
+      if (message) { showAutoBar(message, false); setTimeout(hideAutoBar, 5000); }
+      else hideAutoBar();
+    }
+
+    async function autoContinue(chatId, bubble, reply) {
+      if (!autoOn) return stopAuto();
+      if (autoStopRequested) return stopAuto("🤖 Auto mode stopped.");
+      if (currentChatId !== chatId) return stopAuto(); // you left the chat → auto mode pauses
+
+      const tasks = tasksIn(reply);
+      const unfinished = tasks && tasks.some((t) => !t.done);
+      const actions = bubble._actions || [];
+      if (actions.length === 0 && !unfinished) return stopAuto("🤖 Auto mode: all done! ✅");
+
+      const steps = autoSteps.get(chatId) || 0;
+      if (steps >= AUTO_MAX) return stopAuto("🤖 Auto mode paused after " + AUTO_MAX + " steps. Say \"continue\" to keep going.");
+      autoSteps.set(chatId, steps + 1);
+      autoChat = chatId;
+      const stepText = "🤖 Auto mode · step " + (steps + 1) + "/" + AUTO_MAX;
+
+      let message = "🤖 (Auto mode) ";
+      let image = null;
+      if (actions.length > 0) {
+        showAutoBar(stepText + " · doing " + actions.length + (actions.length === 1 ? " action..." : " actions..."));
+        const r = await runAllActions(bubble);
+        if (!autoOn || autoStopRequested) return stopAuto("🤖 Auto mode stopped.");
+        message += "I did your steps. Results:\n" + r.texts.map((t, i) => i + 1 + ". " + t).join("\n") + "\n\nContinue with the next step.";
+        image = r.image;
+      } else {
+        message += "Continue with the next step.";
+      }
+
+      showAutoBar(stepText + " · Nova is working...");
+      const res = await sendToNova(message, { chatId, image, auto: true });
+      if (!res) stopAuto();
+    }
 
     // Enter = send, Shift+Enter = new line
     $("input").addEventListener("keydown", (e) => {
